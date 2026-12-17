@@ -221,3 +221,11 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# LLM provider (filled from Day 4): gemini | groq | openrouter | ollama
+LLM_PROVIDER=gemini
+GEMINI_API_KEY=your-key-here
+GROQ_API_KEY=your-key-here
+# Tracing (Day 12)
+LANGFUSE_PUBLIC_KEY=
+LANGFUSE_SECRET_KEY=
