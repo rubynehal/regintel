@@ -5,7 +5,7 @@ documents, citing document, paragraph and page. RegIntel can also check (synthet
 card and complaint records against those rules using tools, and refuses when the documents
 don't support an answer.
 
-**Status:** Day 2 of 14 · corpus parsed · synthetic bank with 161 planted violations · 13 rules validated.
+**Status:** Day 3 of 14 · 2,030 pages → 6,591 rule-sized chunks · bge-small + ChromaDB · baseline Hit@5 10/12.
 
 ## Architecture (planned)
 ```mermaid
@@ -65,9 +65,19 @@ python -m regintel.data.validate_rules
 pytest -q
 python notebooks/explore_synthetic.py
 
+# Chunk, embed, search
+python -m regintel.ingest.chunk
+python -m regintel.rag.index
+python -m regintel.rag.search "How often must high-risk customers update KYC?"
+python eval/smoke_retrieval.py
+
 # CFPB complaint narratives for the classifier
 python -m regintel.data.prepare_cfpb
 ```
+## Retrieval (so far)
+| Version | Hit@1 | Hit@5 | MRR |
+|---|---|---|---|
+| Day 3: vector search (bge-small) | 7/12 | 10/12 | 0.69 |
 
 ## Docs
 [Design](docs/design.md) · [Data model](docs/data_model.md) · [Rule sources](docs/rule_sources.md) · [Build log](docs/build_log.md)

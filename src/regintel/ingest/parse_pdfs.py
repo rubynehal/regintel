@@ -40,6 +40,13 @@ NAV_LINES = re.compile(
     r"|(Formats for |Annexures to the )?Master Circular for .+ as on .+)\s*$\n?"
 )
 
+def page_part(raw: str) -> str:
+    """Which part of the document a page is in, read from SEBI navigation lines before they are removed."""
+    if re.search(r"Formats for Master Circular", raw, re.I):
+        return "format"
+    if re.search(r"Annexures to the Master Circular", raw, re.I):
+        return "annex"
+    return "main"
 # ---------- helpers ----------
 
 def devanagari_ratio(text: str) -> float:
@@ -124,7 +131,7 @@ def main():
                 hindi += 1
                 continue
             row = {f: doc.get(f, "").strip() for f in META_FIELDS}
-            row.update({"page": page_no, "text": text})
+            row.update({"page": page_no, "part": page_part(raw), "text": text})
             all_rows.append(row)
             kept += 1
             chars += len(text)

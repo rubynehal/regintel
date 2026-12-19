@@ -1,0 +1,12 @@
+{"id": "S01", "question": "How often must a bank carry out periodic KYC updation for high-risk customers?", "doc_id": "rbi_kyc", "para": "42"}
+{"id": "S02", "question": "Which documents are accepted as Officially Valid Documents for KYC?", "doc_id": "rbi_kyc", "para": "5"}
+{"id": "S03", "question": "What are the conditions for accounts opened using Aadhaar OTP based e-KYC in non-face-to-face mode?", "doc_id": "rbi_kyc", "para": "25"}
+{"id": "S04", "question": "What minimum standards apply to video based customer identification (V-CIP)?", "doc_id": "rbi_kyc", "para": "27"}
+{"id": "S05", "question": "What are the limits on a small account?", "doc_id": "rbi_kyc", "para": "28"}
+{"id": "S06", "question": "How long must a bank preserve records of transactions with customers?", "doc_id": "rbi_kyc", "para": "50"}
+{"id": "S07", "question": "Within how many days must a card issuer close a credit card after the customer asks, and what is the penalty for delay?", "doc_id": "rbi_cards", "para": "19"}
+{"id": "S08", "question": "What must a card issuer do if a credit card is not activated by the customer for more than 30 days?", "doc_id": "rbi_cards", "para": "11"}
+{"id": "S09", "question": "Which activities can a bank not outsource?", "doc_id": "rbi_outsourcing", "para": "15"}
+{"id": "S10", "question": "Within how many days must a bank file a Fraud Monitoring Return after classifying a fraud?", "doc_id": "rbi_fraud_risk", "para": "49"}
+{"id": "S11", "question": "What KYC requirements apply to intermediaries in the securities market?", "doc_id": "sebi_kyc", "para": ""}
+{"id": "S12", "question": "How can an investor resolve a dispute with a stock broker through the ODR portal?", "doc_id": "sebi_odr", "para": ""}

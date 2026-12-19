@@ -21,14 +21,14 @@
 | Metric | Value |
 |---|---|
 | Documents | 11 (6 RBI, 5 SEBI), all parsed |
-| Pages | 2,049 total → **2,036 kept** |
-| Empty pages skipped | 13 (9 in sebi_depositories) |
+| Pages | 2,049 total → **2,030 kept** |
+| Empty pages skipped | 19 (9 in sebi_depositories; 6 navigation-only pages in sebi_mutual_funds) |
 | Hindi pages skipped | 0 |
-| Text | 3.88M characters ≈ **970K tokens** |
+| Text | 3.81M characters ≈ **953K tokens** |
 
 | Document | Pages kept | Share of text |
 |---|---|---|
-| sebi_mutual_funds | 747 | 34% |
+| sebi_mutual_funds | 741 | 33% |
 | sebi_stock_brokers | 397 | 21% |
 | sebi_depositories | 300 | 16% |
 | rbi_business_conduct | 161 | 8% |
@@ -58,6 +58,8 @@
 | PowerShell showed Hindi and dashes as garbage (`à¤­...`, `â€“`) | Display issue only: Windows PowerShell reads files as Windows-1252. The file is valid UTF-8 (`Get-Content -Encoding UTF8` shows it correctly). |
 | PyMuPDF warning: the `fitz` import name is deprecated | Switched to `import pymupdf as fitz` |
 
+| SEBI Mutual Funds navigation lines ("Back to Index", "Master Circular ... as on March 20, 2026") survived the 50% header rule (each on 17-45% of pages) | Added a targeted `NAV_LINES` pattern instead of lowering the threshold (which would risk deleting real lines like "Explanation:"); verified with explore_pages.py |
+
 ### Observations for chunking (Day 3)
 - **Imbalance:** the three big SEBI circulars are 71% of the text, so they could crowd out RBI
   results. Plan: metadata filters (issuer, topic) and a cap on chunks per document.
@@ -67,9 +69,11 @@
   Chunks will follow this numbering so one chunk = one rule, and the number becomes the citation.
 - PyMuPDF puts list markers like `(a)` **on their own line**, so the chunker must rejoin them with the next line.
 - **Footnote digits stick to words** (`Institutions216`), so strip them before indexing.
-- `rbi_business_conduct` ends with ~30 pages of blank forms (claim forms, indemnity bonds), which
-  likely add no value. Decide on Day 3.
-- Numbering pattern counts: [fill in from explore_pages.py, e.g. `"(a)" 4,100 · "60." 2,300`]
+- `rbi_business_conduct` ends with ~30 pages of blank forms (claim forms, indemnity bonds). Decided
+  on Day 3: keep them but tag them `annex`, so retrieval can prefer main text.
+- Numbering patterns (line starts): "1.1"-style 4,877 · "1."-style 3,431 · "(a)" 1,736 · "(i)" 1,439 ·
+  "(1)" 1,082 · "A./F.1" headings 961 · Annex/Schedule 225 · Chapter 129.
+- About 286 Mutual Funds pages are Formats and about 125 are Annexures.
 
 ### Next (Day 2)
 Synthetic customers, KYC records, loans, cards and complaints in DuckDB, with planted
@@ -124,6 +128,68 @@ Design-doc questions answered with SQL:
 | CFPB website export has no narrative column and is capped at 100k rows | Tried per-product downloads, then the full file |
 | The full 6 GB `complaints.csv` also had no narratives: the CFPB stopped publishing them on Aug 14, 2026 | Read a public pre-change Parquet snapshot from Hugging Face with DuckDB (only needed columns, filter pushed down); documented provenance in `data_model.md` |
 
+
 ### Next (Day 3)
-Chunk the 2,030 pages along RBI "N." paragraphs and SEBI "N.N" sections, with chapter/section
-breadcrumbs and main/annex/format tags; embed with bge-small; first retrieval test.
+Chunk the 2,030 pages along RBI "N." paragraphs and SEBI "N.N" sections, with breadcrumbs and
+main/annex/format tags; embed with bge-small; first retrieval baseline.
+
+
+## Day 3: Chunking, embeddings, first retrieval baseline (Dec 20, 2026)
+
+### Built
+- `parse_pdfs.py`: tags each page main / annex / format from SEBI navigation lines before removing them.
+- `src/regintel/ingest/chunk.py`: structure-aware chunker: skips TOC pages; strips glued footnote
+  digits; rejoins list markers; splits at RBI "N." and SEBI "N.N" numbers; chapter/section
+  breadcrumbs; merges pieces under 200 chars; splits paragraphs over 1,500 chars at sub-clauses.
+- `src/regintel/rag/index.py`: bge-small-en-v1.5 embeddings (normalised) in ChromaDB, with metadata.
+- `src/regintel/rag/search.py`: semantic search with an optional issuer filter (function and CLI).
+- `eval/smoke_questions.jsonl` + `eval/smoke_retrieval.py`: 12 questions with known answers.
+- `tests/test_chunking.py`.
+
+### Results
+| Metric | Value |
+|---|---|
+| Chunks | 6,591 (median 396 chars, p90 1,287, max 1,500) |
+| Chunks with a paragraph number | 87-98% per document |
+| Parts | RBI: 1,297 main, 147 annex. SEBI: 3,513 main, 1,046 annex, 588 format |
+| TOC pages skipped | 23 |
+| Tokens per chunk | median 123; 30 chunks over 512 (tables) |
+| Embedding time (CPU) | 385 s (17 chunks/s) |
+| Smoke test (vector search only) | Hit@1 7/12, Hit@5 10/12, MRR 0.69 |
+| Tests | 21 passed |
+
+Manual checks: "high-risk KYC updation" → RBI KYC para 42, p. 42 at #1; "card closure days"
+(RBI filter) → RBI Cards para 19 at #1; "SIF minimum investment" (SEBI filter) → SEBI MF 21.4.2 at #1.
+
+### Decisions
+- One chunk = one numbered paragraph, so the paragraph number becomes the citation.
+- A header (document · chapter › section · para) is embedded with the body, so sub-clauses keep context.
+- Normalised vectors, so ChromaDB's default L2 distance ranks like cosine.
+- Page part (main/annex/format) captured from navigation lines before they're removed.
+- Measured a baseline before any tuning, so later improvements show up as numbers.
+
+### Problems and fixes
+| Problem | Fix |
+|---|---|
+| `page_part()` regex anchored to line start found no "format" pages | Searched anywhere on the page; Mutual Funds annex/format chunks went from 643 to 854 (588 format) |
+| Footnote digits after a bracket (`(SIF)452`) | Extra rule: digits straight after `)` at word end |
+| 30 of 6,591 chunks exceed 512 tokens although all are at most 1,500 chars (tables tokenize at ~1.8 chars/token) | Accepted for the baseline; Day 4 makes the chunker token-aware |
+| Hyphens at line breaks removed (`non-face-toface`) | Known limitation; rare, small effect on search |
+| Wrong breadcrumbs: body lines taken as headings ("Annexure 6" in SEBI Depositories; "Chapter VI." on RBI KYC page 7, where Chapter VI starts on page 26) | Day 4: headings must look like headings ("Chapter VI – Title" with a dash or colon, no full stop; annex headings only near the top of a page) |
+
+### Misses to fix on Days 4-5
+- S07 card closure: MISS (sebi_depositories first); with issuer=RBI it is rank 1 → routing.
+- S02 OVDs: MISS. Without a filter all top 5 are SEBI KYC paras 13-21, which do list OVDs: the
+  question is ambiguous (it doesn't say "bank"). With issuer=RBI, para 5 is only #5 and the wrong
+  piece (KYC Identifier), because the definitions paragraph is split into many pieces all labelled
+  "Para 5". Fixes: reword or allow several correct sources in the gold set; label pieces with their
+  sub-clause, e.g. 5(1)(xiv).
+- S06 record keeping: rank 2 (sebi_stock_brokers first) → routing.
+- S12 ODR: rank 3 (sebi_depositories first) → BM25 for "ODR".
+- S10 FMR timeline: rank 2 (neighbouring fraud para) → reranker.
+- Main finding: 4 of 5 imperfect results came from the wrong regulator or document, not bad chunks.
+
+### Next (Day 4)
+Fix chunking (stricter headings, sub-clause labels, token-aware splitting); hybrid search
+(BM25 + vectors with reciprocal rank fusion); query routing by regulator; prefer main text over
+annex/format; measure against today's baseline (Hit@5 10/12).
