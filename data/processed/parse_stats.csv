@@ -5,7 +5,7 @@ rbi_fraud_risk,26,25,1,0,1,40151
 rbi_outsourcing,44,44,0,0,0,79896
 rbi_business_conduct,161,161,0,0,0,295871
 rbi_cards,34,34,0,0,0,67074
-sebi_mutual_funds,748,747,1,0,1,1324595
+sebi_mutual_funds,748,741,7,0,1,1254202
 sebi_stock_brokers,399,397,2,0,0,801342
 sebi_kyc,43,43,0,0,0,82289
 sebi_odr,29,29,0,0,1,65835

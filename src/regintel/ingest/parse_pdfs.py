@@ -34,7 +34,11 @@ WEB_JUNK = re.compile(
     r"|\(\d+ kb\)|Previous Versions|Archives|Back to previous page|Last Updated On.*"
     r"|\d{4}|\d{1,2})$"
 )
-
+# SEBI navigation/running titles (e.g. Mutual Funds MC: "Back to Index", "... as on March 20, 2026")
+NAV_LINES = re.compile(
+    r"(?im)^\s*(Back to .*Index.*"
+    r"|(Formats for |Annexures to the )?Master Circular for .+ as on .+)\s*$\n?"
+)
 
 # ---------- helpers ----------
 
@@ -54,6 +58,7 @@ def line_key(line: str) -> str:
 def clean_text(text: str) -> str:
     text = re.sub(r"(?m)^\s*\d{1,3}\s*$\n?", "", text)            # bare page numbers
     text = re.sub(r"(?im)^\s*page \d+ of \d+\s*$\n?", "", text)   # "Page 1 of 29"
+    text = NAV_LINES.sub("", text)                                # SEBI navigation lines
     text = text.replace("\u00ad", "")                             # soft hyphens
     text = re.sub(r"(\w)-\n(\w)", r"\1\2", text)                  # words split across lines
     text = re.sub(r"[ \t]+", " ", text)                           # repeated spaces
