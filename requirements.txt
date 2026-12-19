@@ -2,3 +2,7 @@ pymupdf>=1.24,<2
 pandas>=2,<3
 python-dotenv>=1,<2
 tqdm>=4,<5
+duckdb>=1.1,<2
+faker>=30,<40
+pytest>=8,<9
+-e .

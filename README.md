@@ -1,10 +1,73 @@
+# RegIntel: agentic compliance copilot (RBI & SEBI)
+
+Ask compliance questions in plain English and get answers grounded only in official RBI and SEBI
+documents, citing document, paragraph and page. RegIntel can also check (synthetic) customer,
+card and complaint records against those rules using tools, and refuses when the documents
+don't support an answer.
+
+**Status:** Day 2 of 14 · corpus parsed · synthetic bank with 161 planted violations · 13 rules validated.
+
+## Architecture (planned)
+```mermaid
+flowchart LR
+    DOCS[("RBI & SEBI PDFs<br/>+ manifest.csv")] --> PARSE["Parse + clean<br/>PyMuPDF"]
+    PARSE --> CHUNK["Structure-aware<br/>chunking"]
+    CHUNK --> IDX[("ChromaDB + BM25<br/>vectors + metadata")]
+    USER["Analyst question"] --> API["FastAPI (Docker)"]
+    API --> AGENT["LangGraph agent"]
+    AGENT -->|search_regulations| IDX
+    AGENT -->|query_customers| DB[("DuckDB<br/>synthetic bank")]
+    AGENT -->|check_rules| RULES["13 cited SQL rules"]
+    AGENT -->|classify_complaint| ML["scikit-learn model"]
+    AGENT --> GUARD["Guardrails<br/>PII · grounding · refusal"]
+    GUARD --> ANSWER["Cited answer"]
+    ANSWER -.-> EVAL["Evaluation in CI<br/>+ Langfuse traces"]
+```
+
 ## Corpus
-11 official documents (latest versions, Dec 2026):
+11 official documents (latest versions, Dec 2026), 2,030 pages, ~953K tokens:
 
 | Regulator | Documents |
 |---|---|
 | RBI (Commercial Banks Directions) | KYC · Credit Facilities incl. Digital Lending · Fraud Risk Management · Managing Risks in Outsourcing · Responsible Business Conduct · Credit & Debit Cards |
 | SEBI (Master Circulars) | Mutual Funds (2026) · Stock Brokers · KYC · Online Dispute Resolution · Depositories |
 
-Every document is listed with its source URL, issue date and "updated as on" date in
-[`data/manifest.csv`](data/manifest.csv). PDFs are downloaded locally and not committed.
+Every document is listed with its source URL and dates in [`data/manifest.csv`](data/manifest.csv).
+PDFs are downloaded locally and not committed.
+
+## Synthetic bank and rules
+A fake bank in DuckDB (2,000 customers with accounts, loans, cards and complaints; all people are
+Faker-generated) with **161 violations planted on purpose** across 13 rules, plus 21 hard negatives
+that look like violations but aren't. Each rule is SQL traced to a paragraph and page in the official
+PDFs ([`docs/rule_sources.md`](docs/rule_sources.md)).
+
+| Area | Rules | Source |
+|---|---|---|
+| KYC | periodic updation by risk, low-risk relaxation, risk review every 6 months, CKYCR upload in 10 days | RBI KYC 41, 42, 65 |
+| OTP e-KYC and small accounts | balance, credit and loan limits; one-year limit without full CDD | RBI KYC 25, 28 |
+| Cards | closure in 7 working days (Rs 500/day penalty), inactive and unused cards | RBI Cards 11(6), 19, 20 |
+| Complaints | card complaints answered within 30 days | RBI Cards 85 |
+
+Validation: **161/161 detected, 0 missed, 0 false alarms**; hard negatives never flagged.
+
+## Run
+```bash
+python -m venv .venv && .venv\Scripts\activate
+pip install -r requirements.txt
+
+# Corpus (download the PDFs listed in data/manifest.csv into data/raw/<issuer>/ first)
+python src/regintel/ingest/parse_pdfs.py
+python notebooks/explore_pages.py
+
+# Synthetic bank and rules
+python -m regintel.data.generate_synthetic
+python -m regintel.data.validate_rules
+pytest -q
+python notebooks/explore_synthetic.py
+
+# CFPB complaint narratives for the classifier
+python -m regintel.data.prepare_cfpb
+```
+
+## Docs
+[Design](docs/design.md) · [Data model](docs/data_model.md) · [Rule sources](docs/rule_sources.md) · [Build log](docs/build_log.md)
