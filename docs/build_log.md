@@ -193,3 +193,56 @@ Manual checks: "high-risk KYC updation" → RBI KYC para 42, p. 42 at #1; "card 
 Fix chunking (stricter headings, sub-clause labels, token-aware splitting); hybrid search
 (BM25 + vectors with reciprocal rank fusion); query routing by regulator; prefer main text over
 annex/format; measure against today's baseline (Hit@5 10/12).
+
+
+## Day 4: Chunker v2, hybrid retrieval, routing (Dec 20-21, 2026)
+
+### Built
+- `chunk.py` v2:
+  - strict chapter headings: only "Chapter N – Title" (dash or colon, no full stop at the end);
+  - annex headings only in the first 3 lines of a page;
+  - sub-clause labels on split pieces (`para_ref`), three levels: 42(3)(i), 25(7), 5(1)(xi)(e);
+  - token-aware splitting with bge's own tokenizer (max 480 tokens);
+  - footnote digits removed after a bracket ("(SIF)452") and before a word ("454In").
+- `src/regintel/rag/retrieve.py`: hybrid retriever:
+  - BM25 (keywords, over the chunk header + body) and exact vector search (numpy, all 6,607 vectors);
+  - merged with reciprocal rank fusion (k = 60, top 50 from each);
+  - rule-based routing to RBI / SEBI / both from the question's words;
+  - annex and format chunks weighted 0.5 (soft preference for main text).
+- `search.py` CLI now hybrid by default (`--mode`, `--no-route`, `--all-parts`).
+- `eval/compare_retrieval.py`: 5 configurations side by side → `eval/results/retrieval_comparison.md`.
+- Tests: strict headings, three-level clause labels, footnote stripping, tokenizer, router, RRF (29 passed).
+
+### Results
+| Step | Hit@1 | Hit@5 | MRR |
+|---|---|---|---|
+| Day 3: vector, chunker v1 | 7/12 | 10/12 | 0.69 |
+| Day 3 relabelled (S02 accepts SEBI KYC too) | 8/12 | 11/12 | 0.78 |
+| Vector, chunker v2 | 9/12 | 12/12 | 0.88 |
+| BM25 only | 9/12 | 11/12 | 0.80 |
+| Hybrid (RRF), no routing | 9/12 | 12/12 | 0.86 |
+| **Hybrid + routing (+ prefer main)** | **10/12** | **12/12** | **0.90** |
+
+Verified stable: three consecutive runs gave identical tables.
+
+| Chunking | Day 3 | Day 4 |
+|---|---|---|
+| Chunks | 6,591 | 6,607 |
+| Over 512 tokens | 30 (max 832) | 0 (max 480) |
+| Wrong "Chapter VI" breadcrumbs before p.26 (RBI KYC) | present | 0 |
+| Sub-clause labels | none | 3 levels, e.g. 42(3)(i), 5(1)(xiv)(a) |
+| Embedding time (CPU) | 385 s | 509 s |
+
+### What the numbers say
+- **Better chunks gave the biggest gain:** with the same vector search, S07 went from MISS to #1
+  and S12 from #3 to #2 after chunker v2.
+- **Hybrid isn't automatically better:** BM25 alone is weak on paraphrased questions (S05 #4, S10
+  missed), and fusion slightly hurt S07 and S10. It helped S12 ("ODR").
+- **Routing helps:** S06 (record keeping) moved to #1 once SEBI stock-broker rules were filtered out.
+- **Prefer-main** made no difference on these 12 questions; none were beaten by forms.
+- **Remaining:** S07 (para 19 vs para 20, RRF 0.03227 vs 0.03252, a near tie) and S10 ("Fraud
+  Monitoring Return" in the question, "FMR" in the text). Both are in the top 3, so it's a
+  ranking problem → reranker.
+
+### Decisions
+- **RRF instead of blending scores:** BM25 and cosine scores are on

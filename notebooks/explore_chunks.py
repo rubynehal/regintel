@@ -29,3 +29,10 @@ print("=== A random SEBI main-text chunk ===")
 r = df[(df.issuer == "SEBI") & (df.part == "main")].sample(1, random_state=3).iloc[0]
 print(f"{r.chunk_id} | para {r.para} | pages {r.page_start}-{r.page_end} | {r.breadcrumb}")
 print(r.text[:800])
+print("=" * 110)
+print("=== Day 4 checks ===")
+ovd = df[(df.doc_id == "rbi_kyc") & (df.para == "5") & df.text.str.contains("Officially Valid Document", case=False)]
+print("RBI KYC para 5 pieces mentioning OVD:", ovd[["chunk_id", "para_ref", "page_start"]].to_string(index=False))
+bad = df[(df.doc_id == "rbi_kyc") & (df.page_start < 26) & df.breadcrumb.str.contains("Chapter VI")]
+print("RBI KYC chunks before p.26 with a 'Chapter VI' breadcrumb (should be 0):", len(bad))
+print("Distinct para_ref examples:", df[df.para_ref != df.para].para_ref.head(8).tolist())

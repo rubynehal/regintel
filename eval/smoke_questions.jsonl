@@ -1,5 +1,5 @@
 {"id": "S01", "question": "How often must a bank carry out periodic KYC updation for high-risk customers?", "doc_id": "rbi_kyc", "para": "42"}
-{"id": "S02", "question": "Which documents are accepted as Officially Valid Documents for KYC?", "doc_id": "rbi_kyc", "para": "5"}
+{"id": "S02", "question": "Which documents are accepted as Officially Valid Documents for KYC?", "answers": [{"doc_id": "rbi_kyc", "para": "5"}, {"doc_id": "sebi_kyc", "para": ""}]}
 {"id": "S03", "question": "What are the conditions for accounts opened using Aadhaar OTP based e-KYC in non-face-to-face mode?", "doc_id": "rbi_kyc", "para": "25"}
 {"id": "S04", "question": "What minimum standards apply to video based customer identification (V-CIP)?", "doc_id": "rbi_kyc", "para": "27"}
 {"id": "S05", "question": "What are the limits on a small account?", "doc_id": "rbi_kyc", "para": "28"}

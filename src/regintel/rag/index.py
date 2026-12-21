@@ -16,7 +16,7 @@ CHROMA_DIR = "data/chroma"
 COLLECTION = "regintel_v1"
 MODEL = "BAAI/bge-small-en-v1.5"
 META_KEYS = ["doc_id", "issuer", "doc_type", "regulated_entity", "topic", "title", "issue_date",
-             "updated_on", "url", "para", "paras", "piece", "pieces", "part", "breadcrumb",
+             "updated_on", "url", "para", "para_ref", "paras", "piece", "pieces", "part", "breadcrumb",
              "page_start", "page_end", "n_chars"]
 
 

@@ -11,13 +11,21 @@ from regintel.rag.search import search
 K = 5
 
 
-def is_hit(hit, q):
-    if hit["doc_id"] != q["doc_id"]:
+def answers(q):
+    return q.get("answers") or [{"doc_id": q["doc_id"], "para": q["para"]}]
+
+
+def matches(hit, a):
+    if hit["doc_id"] != a["doc_id"]:
         return False
-    if not q["para"]:
+    if not a["para"]:
         return True
     paras = [p.strip() for p in (hit.get("paras") or "").split(",") if p.strip()] + [hit["para"]]
-    return any(p == q["para"] or p.startswith(q["para"] + ".") for p in paras)
+    return any(p == a["para"] or p.startswith(a["para"] + ".") for p in paras)
+
+
+def is_hit(hit, q):
+    return any(matches(hit, a) for a in answers(q))
 
 
 def main():
@@ -32,8 +40,8 @@ def main():
         rr += 1 / rank if rank else 0
         top = hits[0]
         status = f"rank {rank}" if rank else "MISS  "
-        print(f"{q['id']}  {status}  expected {q['doc_id']} {q['para'] or '*':<4}  "
-              f"top1 {top['doc_id']} {top['para'] or '-'}")
+        exp = ", ".join(f"{a['doc_id']} {a['para'] or '*'}" for a in answers(q))
+        print(f"{q['id']}  {status}  expected {exp:<28}  top1 {top['doc_id']} {top['para'] or '-'}")
     n = len(qs)
     print(f"\nHit@1 {hit1}/{n}   Hit@{K} {hitk}/{n}   MRR {rr / n:.2f}")
 
