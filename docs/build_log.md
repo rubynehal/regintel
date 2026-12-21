@@ -246,3 +246,78 @@ Verified stable: three consecutive runs gave identical tables.
 
 ### Decisions
 - **RRF instead of blending scores:** BM25 and cosine scores are on
+
+## Day 5 – Gold set, glossary, reranker
+
+**Goal:** measure retrieval on questions the system was not tuned on, then try two improvements
+(acronym expansion and a cross-encoder reranker) and keep only what earns its cost.
+
+**Built**
+- Held-out gold set: 38 questions (21 RBI, 17 SEBI) from a seeded random sample of 41 passages
+  (`eval/sample_for_gold.py`, seed 11; 3 passages skipped as unanswerable). Questions were AI-drafted
+  from the passages only, without search results, then reviewed by me. Style mix: 15 natural,
+  8 acronym, 8 scenario, 7 keyword; 28 of 38 don't name the regulator.
+- `eval/check_gold.py`: validates every line against the chunk file (fields, doc/para exist,
+  issuer, duplicates, copied wording). Result: 0 errors, 0 warnings.
+- `src/regintel/rag/glossary.py`: 19 acronyms (FMR, OVD, V-CIP, STR, AMC, KRA, ODR, ...) expanded in
+  both directions for BM25 only. Written before evaluation; no terms added to fix gold misses.
+- Cross-encoder reranker (`BAAI/bge-reranker-base`) over the top 20 candidates (`rerank=True`).
+- `eval/evaluate.py` (5 configs; Hit@1/3/5, MRR, latency, per regulator, router accuracy) and
+  `eval/show_misses.py` (prints each miss with the top 3 results).
+- New CLI flags: `--expand`, `--rerank`. Tests: 30 passing.
+
+**Results – gold set (38 questions, after label fixes)**
+
+| Configuration | Hit@1 | Hit@3 | Hit@5 | MRR | ms/query |
+|---|---|---|---|---|---|
+| vector only | 23/38 | 31/38 | 36/38 | 0.73 | 15 |
+| hybrid + routing (Day 4) | 32/38 | 36/38 | 36/38 | 0.89 | 33 |
+| **+ glossary (new default)** | **33/38** | **36/38** | **36/38** | **0.90** | **35** |
+| + glossary + rerank | 32/38 | 37/38 | 37/38 | 0.91 | 7,052 |
+| vector + rerank | 34/38 | 37/38 | 38/38 | 0.94 | 7,651 |
+
+By regulator (+ glossary): RBI MRR 0.95, SEBI MRR 0.84.
+Router: 27 routed correctly, 11 searched both regulators, **0 wrong routes**.
+
+**Results – smoke set (12 questions)**
+Day 4 pipeline 0.90 MRR (unchanged); + glossary 0.96 (fixes S10, the FMR acronym);
++ glossary + rerank 1.00 (fixes S07, the para 19 vs 20 near-tie). These were the misses the fixes
+were designed for, so smoke overstates the gains; gold is the honest number (+0.01 each).
+
+**Label fixes**
+The first gold run had 5 misses. Reading each returned chunk showed 3 were labelling issues, not
+retrieval failures, so the returned chunk was added to `answers` (no question was reworded):
+- G24: returned the parent section 17.3, which states the same pool-account rule as 17.3.3.
+- G36: returned the parent section 3.6.2, which gives the core eligibility condition.
+- G30: returned RBI KYC para 5, which has the same 3-month address rule as SEBI KYC para 17.
+
+Before-fix results are kept in `eval/results/gold_evaluation_v1_before_label_fix.md`
+(+ glossary: Hit@5 33/38, MRR 0.82; SEBI MRR 0.67).
+
+**Remaining misses (2)**
+| Miss | Cause |
+|---|---|
+| G12 | Right document, wrong paragraph: generic "outsource" wording matches many paragraphs (rerank fixes it) |
+| G29 | Vocabulary gap: question says "idle", the rule says "no activity … automatic logout" |
+
+**What I learned**
+- Check labels before blaming the model: 3 of 5 first-run misses were the test set's fault, and the
+  apparent "SEBI is weak" finding (MRR 0.67) was mostly a labelling artefact (0.84 after the fix).
+- After fixing labels, the Day 4 tuning generalised: 0.90 MRR on smoke, 0.89 on gold.
+- Fixes built for specific misses look big on the set that showed those misses (smoke +0.06 MRR for
+  the glossary) and small on held-out questions (gold +0.01).
+- The reranker gives the best quality (vector + rerank: 38/38 Hit@5, 0.94 MRR) but costs about 7 s
+  per query on CPU, roughly 200x slower. Once a cross-encoder reranks, hybrid search adds little.
+- With 38 questions, one question is worth about 0.03 MRR, so 1-2 question differences are noise.
+
+**Known limitation**
+Paragraph numbers restart inside annexes (e.g. rbi_kyc has main-text para 5 and annex paras numbered 5),
+and matching uses doc + para only, so an annex chunk with the same number would also count as a hit.
+Affects G30 and smoke S02. Fix later by also matching on `part` or `para_ref`.
+
+**Decision**
+Default = hybrid + routing + glossary (`expand=True, rerank=False`): 0.90 MRR at 35 ms.
+Rerank stays optional for the Day 6 final-answer step, where one slower, higher-quality search is
+acceptable, but not for every agent lookup.
+
+**Next (Day 6):** LLM answers with paragraph-level citations on top of this retriever.

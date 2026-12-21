@@ -29,7 +29,7 @@ def main():
         h1 = h5 = 0
         rr = 0.0
         for q in qs:
-            hits = r.search(q["question"], k=K, **cfg)
+            hits = r.search(q["question"], k=K, expand=False, **cfg)
             rank = next((i for i, h in enumerate(hits, start=1) if is_hit(h, q)), None)
             ranks[q["id"]][name] = rank
             h1 += rank == 1

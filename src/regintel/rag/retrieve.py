@@ -18,7 +18,8 @@ from pathlib import Path
 import chromadb
 import numpy as np
 from rank_bm25 import BM25Okapi
-from sentence_transformers import SentenceTransformer
+from sentence_transformers import CrossEncoder, SentenceTransformer
+from regintel.rag.glossary import expand_query
 
 CHUNKS = Path("data/processed/chunks.jsonl")
 CHROMA_DIR = "data/chroma"
@@ -44,6 +45,8 @@ SEBI_TERMS = ["sebi", "mutual fund", "amc", "asset management", "stock broker", 
               "investor", "odr", "scores", "kra", "intermediar", "specialized investment fund", "nfo"]
 RBI_RE = re.compile(r"\b(?:" + "|".join(map(re.escape, RBI_TERMS)) + ")", re.I)
 SEBI_RE = re.compile(r"\b(?:" + "|".join(map(re.escape, SEBI_TERMS)) + ")", re.I)
+RERANK_MODEL = "BAAI/bge-reranker-base"   # or "cross-encoder/ms-marco-MiniLM-L-6-v2" (smaller, faster)
+RERANK_TOP = 20                           # rerank only the top 20 fused candidates
 
 
 def tokenize(text: str) -> list[str]:
@@ -85,6 +88,8 @@ class Retriever:
         got = self.col.get(ids=self.ids, include=["embeddings"])          # read stored vectors once
         emb = dict(zip(got["ids"], got["embeddings"]))
         self.vecs = np.array([emb[i] for i in self.ids], dtype=np.float32)
+        self._reranker = None                # ← new
+        self._texts = None 
 
     def vector_ranked(self, query: str, n: int, issuer=None) -> list[str]:
         """Exact cosine search over all chunk vectors (normalised, so dot product = cosine)."""
@@ -95,21 +100,39 @@ class Retriever:
         top = np.argsort(-sims)[:n]
         return [self.ids[i] for i in top]
 
-    def bm25_ranked(self, query: str, n: int, issuer=None) -> list[str]:
-        scores = self.bm25.get_scores(tokenize(query))
+    def bm25_ranked(self, query: str, n: int, issuer=None, expand: bool = False) -> list[str]:
+        scores = self.bm25.get_scores(tokenize(expand_query(query) if expand else query))
         if issuer:
             scores = np.where(self.issuers == issuer, scores, -np.inf)
         top = np.argsort(-scores)[:n]
         return [self.ids[i] for i in top if np.isfinite(scores[i]) and scores[i] > 0]
 
+    @property
+    def reranker(self):
+        if self._reranker is None:
+            self._reranker = CrossEncoder(RERANK_MODEL, max_length=512)
+        return self._reranker
+
+    def _rerank(self, query, hits):
+        pairs = [(query, self.by_id[h["chunk_id"]]["embed_text"]) for h in hits]
+        scores = self.reranker.predict(pairs)
+        for h, s in zip(hits, scores):
+            h["rerank_score"] = round(float(s), 4)
+        return sorted(hits, key=lambda h: h["rerank_score"], reverse=True)
+    
     def search(self, query: str, k: int = 5, mode: str = "hybrid",
-               route: bool = True, prefer_main: bool = True) -> list[dict]:
+               route: bool = True, prefer_main: bool = True,
+               expand: bool = True, rerank: bool = False) -> list[dict]:
+        if rerank:
+            pool = self.search(query, k=RERANK_TOP, mode=mode, route=route,
+                               prefer_main=prefer_main, expand=expand, rerank=False)
+            return self._rerank(query, pool)[:k]
         issuer = route_query(query) if route else None
         lists = []
         if mode in ("vector", "hybrid"):
             lists.append(self.vector_ranked(query, CANDIDATES, issuer))
         if mode in ("bm25", "hybrid"):
-            lists.append(self.bm25_ranked(query, CANDIDATES, issuer))
+            lists.append(self.bm25_ranked(query, CANDIDATES, issuer, expand=expand))
         scores = rrf(lists)
         if prefer_main:
             scores = {cid: s * (1.0 if self.by_id[cid]["part"] == "main" else NON_MAIN_WEIGHT)

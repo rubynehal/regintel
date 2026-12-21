@@ -1,0 +1,13 @@
+id,issuer,style,question,vector only,hybrid + routing (Day 4),+ glossary,+ glossary + rerank,vector + rerank (no hybrid)
+S01,RBI,,How often must a bank carry out periodic KYC updation for high-risk customers?,1,1,1,1,1
+S02,RBI,,Which documents are accepted as Officially Valid Documents for KYC?,1,1,1,1,1
+S03,RBI,,What are the conditions for accounts opened using Aadhaar OTP based e-KYC in non-face-to-face mode?,1,1,1,1,1
+S04,RBI,,What minimum standards apply to video based customer identification (V-CIP)?,1,1,1,1,1
+S05,RBI,,What are the limits on a small account?,1,1,1,1,1
+S06,RBI,,How long must a bank preserve records of transactions with customers?,2,1,1,1,1
+S07,RBI,,"Within how many days must a card issuer close a credit card after the customer asks, and what is the penalty for delay?",1,2,2,1,1
+S08,RBI,,What must a card issuer do if a credit card is not activated by the customer for more than 30 days?,1,1,1,1,1
+S09,RBI,,Which activities can a bank not outsource?,1,1,1,1,1
+S10,RBI,,Within how many days must a bank file a Fraud Monitoring Return after classifying a fraud?,2,3,1,1,1
+S11,SEBI,,What KYC requirements apply to intermediaries in the securities market?,1,1,1,1,1
+S12,SEBI,,How can an investor resolve a dispute with a stock broker through the ODR portal?,2,1,1,1,4

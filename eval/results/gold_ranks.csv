@@ -1,0 +1,39 @@
+id,issuer,style,question,vector only,hybrid + routing (Day 4),+ glossary,+ glossary + rerank,vector + rerank (no hybrid)
+G01,RBI,acronym,"What extra EDD steps apply when a bank onboards a customer remotely without meeting them, other than OTP e-KYC accounts?",1,1,1,1,1
+G02,RBI,acronym,"Under RBI's KYC directions, how can a bank with no software of its own file CTRs and STRs with FIU-IND?",1,1,1,2,1
+G03,RBI,natural,"What should a bank check when hiring staff, and how should it train them on anti-money-laundering rules?",1,1,1,1,1
+G04,RBI,natural,What does a bank need to find out about a foreign respondent bank before opening a cross-border correspondent relationship?,1,1,1,1,1
+G05,RBI,scenario,An exporter ships gemstones abroad on consignment. By when must the post-shipment advance be cleared?,1,1,1,1,1
+G06,RBI,natural,"Can an exporter repay overdue post-shipment rupee credit from its own money, and does that end its duty to realise the export bill?",4,1,1,1,1
+G07,RBI,keyword,rupee depreciation effect on foreign currency export credit limit,1,1,1,1,1
+G08,RBI,natural,"Where can a bank with no overseas branches get funds for rediscounting export bills abroad, according to RBI?",4,1,1,2,2
+G09,RBI,keyword,bank policy for engaging external auditors timelines for audit report,1,1,1,1,1
+G10,RBI,natural,Which unit in a bank should watch digital and non-credit transactions for unusual patterns that could point to fraud?,1,1,1,1,1
+G11,RBI,scenario,"A branch was robbed last night. Within how many days must the bank report this to RBI, and in what format?",2,1,1,1,1
+G12,RBI,natural,"Under RBI's outsourcing rules, what should a bank weigh up before deciding to outsource an IT service?",1,,,1,1
+G13,RBI,keyword,audit of IT service provider frequency and reporting to board,1,1,1,1,1
+G14,RBI,scenario,Several banks use the same IT vendor. Can they audit that vendor together instead of each doing a separate audit?,1,1,1,1,1
+G15,RBI,natural,"If the Central Government itself declares a public holiday under the Negotiable Instruments Act, does a bank still need to wait for the state's notification?",1,1,1,1,1
+G16,RBI,natural,"What principles does RBI set for bank charges on basic services for individuals, and how must they be communicated?",1,1,1,1,1
+G17,RBI,keyword,information banks must publish on their website home page,1,1,1,1,1
+G18,RBI,scenario,"I lost the key to my safe deposit locker. What do I have to do, and who pays for breaking it open and changing the lock?",2,1,1,1,1
+G19,RBI,natural,How much of a customer's personal information can a card company share with its recovery and sales agents?,3,1,1,1,1
+G20,RBI,scenario,"My credit card hasn't been used for 14 months, but I changed its PIN last month. Under RBI rules, does that count as using it, and when can the bank close it?",1,1,1,1,1
+G21,RBI,acronym,How must a card issuer show the interest and merchant discount when converting a purchase into a no-cost EMI?,2,1,1,1,1
+G22,SEBI,acronym,How must AMCs report and disclose money parked in STDs while it waits to be invested?,1,1,1,1,1
+G23,SEBI,natural,"What warning text must every SIF advertisement carry, and can it be reworded?",4,3,2,1,1
+G24,SEBI,keyword,mutual fund distributors pool accounts not allowed for subscription and redemption money,3,1,1,1,1
+G25,SEBI,acronym,What is SEBI's MITRA platform and how does it help investors find forgotten mutual fund folios?,1,1,1,1,1
+G26,SEBI,natural,"When control of an asset management company is changing hands, what must be sent to unitholders and in which format?",,2,2,2,2
+G27,SEBI,keyword,broker IT systems default passwords hardening unnecessary services,2,1,1,1,1
+G28,SEBI,natural,"How does SEBI's block mechanism work when a client sells shares from their demat account, and what if the trade doesn't go through?",1,1,1,1,1
+G29,SEBI,scenario,A trader leaves their internet trading screen idle for a long time. What should the trading system do?,,,,,5
+G30,SEBI,scenario,"A client's ID shows an old address, so they hand in a recent electricity bill instead. How long do they have to submit an ID with the current address?",2,1,1,1,1
+G31,SEBI,acronym,"How often must KRAs carry out a cyber audit, and who signs the compliance declaration?",4,1,1,2,2
+G32,SEBI,natural,"Under SEBI's online dispute resolution circular, who empanels the conciliation and arbitration institutions?",3,2,1,1,1
+G33,SEBI,acronym,"Who builds and runs the common ODR portal, and who pays for developing and maintaining it?",1,1,1,1,1
+G34,SEBI,natural,What options does an institutional or corporate client have for resolving a dispute with a market intermediary?,1,1,1,1,1
+G35,SEBI,acronym,"Once an NDU freeze is placed on shares, can they be pledged or transferred before both parties cancel it?",1,1,1,1,1
+G36,SEBI,keyword,eligibility conditions for a listed company issuing depository receipts,1,1,1,1,1
+G37,SEBI,scenario,A client used the UPI block facility for a trade. How do the funds and the securities pay-out reach them?,5,3,3,1,1
+G38,SEBI,natural,"Under SEBI's KYC rules, who decides the additional details (Part II) that depository participants and mutual funds must collect?",1,1,1,2,1

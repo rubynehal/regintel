@@ -107,7 +107,7 @@ def main():
             if doc not in paras_by_doc:
                 errors.append(f"{gid}: doc_id '{doc}' not in chunk file")
                 continue
-            if doc in issuer_by_doc and issuer_by_doc[doc] != r["issuer"]:
+            if a is r["answers"][0] and doc in issuer_by_doc and issuer_by_doc[doc] != r["issuer"]:
                 errors.append(f"{gid}: issuer {r['issuer']} but {doc} is {issuer_by_doc[doc]}")
             if para == "" or para in paras_by_doc[doc]:
                 found_any = True

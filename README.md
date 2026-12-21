@@ -5,7 +5,8 @@ documents, citing document, paragraph and page. RegIntel can also check (synthet
 card and complaint records against those rules using tools, and refuses when the documents
 don't support an answer.
 
-**Status:** Day 4 of 14 · 6,607 rule-sized chunks · hybrid retrieval (BM25 + exact vector search, RRF) with regulator routing · smoke Hit@1 10/12, Hit@5 12/12.
+**Status:** Day 5 of 14 – hybrid retrieval with routing and acronym expansion, evaluated on a
+38-question held-out gold set (0.90 MRR, 35 ms/query)
 
 ## Architecture (planned)
 ```mermaid
@@ -62,31 +63,50 @@ python notebooks/explore_pages.py
 # Synthetic bank and rules
 python -m regintel.data.generate_synthetic
 python -m regintel.data.validate_rules
-pytest -q
 python notebooks/explore_synthetic.py
+
+# CFPB complaint narratives for the classifier
+python -m regintel.data.prepare_cfpb
 
 # Chunk, embed, search
 python -m regintel.ingest.chunk
 python -m regintel.rag.index
-python -m regintel.rag.search "How often must high-risk customers update KYC?"
-python eval/smoke_retrieval.py
-python eval/compare_retrieval.py
+python -m regintel.rag.search "How often must high-risk customers update KYC?"   # hybrid + glossary
+python -m regintel.rag.search "When is the FMR due?" --rerank                    # slower, higher quality
 
-# CFPB complaint narratives for the classifier
-python -m regintel.data.prepare_cfpb
+# Evaluation
+python eval/check_gold.py                  # validate the gold set
+python eval/evaluate.py --set gold         # all configs on the 38-question gold set
+python eval/evaluate.py --set smoke        # the 12-question smoke set
+python eval/show_misses.py                 # questions the default config misses
+python eval/compare_retrieval.py           # Day 4 comparison (smoke set)
+
+# Tests
+pytest -q
 ```
 
-## Retrieval (so far)
-Measured on 12 smoke questions with known paragraph answers ([eval/smoke_questions.jsonl](eval/smoke_questions.jsonl)).
+## Retrieval
 
-| Version | Hit@1 | Hit@5 | MRR |
-|---|---|---|---|
-| Day 3: vector search (bge-small) | 7/12 | 10/12 | 0.69 |
-| Day 4: vector, improved chunking | 9/12 | 12/12 | 0.88 |
-| Day 4: hybrid (BM25 + vector, RRF) + regulator routing | 10/12 | 12/12 | 0.90 |
+Hybrid search (BM25 + `bge-small-en-v1.5` vectors, fused with reciprocal rank fusion), rule-based
+routing to RBI / SEBI / both, a soft preference for main text over annexes, and acronym expansion
+for BM25. An optional cross-encoder reranker (`bge-reranker-base`) reorders the top 20.
 
-Full comparison: [eval/results/retrieval_comparison.md](eval/results/retrieval_comparison.md).
-A larger gold set and a reranker come next.
+**Gold set (38 held-out questions):**
+
+| Configuration | Hit@1 | Hit@5 | MRR | ms/query |
+|---|---|---|---|---|
+| vector only | 23/38 | 36/38 | 0.73 | 15 |
+| hybrid + routing | 32/38 | 36/38 | 0.89 | 33 |
+| **+ glossary (default)** | **33/38** | **36/38** | **0.90** | **35** |
+| + glossary + rerank | 32/38 | 37/38 | 0.91 | 7,052 |
+| vector + rerank | 34/38 | 38/38 | 0.94 | 7,651 |
+
+- The router made 0 wrong routes on 38 questions; when unsure it searches both regulators.
+- The reranker gives the best quality but is about 200x slower on CPU, so it is off by default.
+- The smoke set (12 questions) is in `eval/results/smoke_evaluation.md`. The router was tuned on it,
+  so the gold set is the number to trust.
+- How the gold set was built, including 3 documented label fixes: [`eval/README.md`](eval/README.md).
+  Full write-up: [`docs/build_log.md`](docs/build_log.md) (Day 5).
 
 ## Docs
 [Design](docs/design.md) · [Data model](docs/data_model.md) · [Rule sources](docs/rule_sources.md) · [Build log](docs/build_log.md)
