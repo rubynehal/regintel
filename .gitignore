@@ -231,3 +231,5 @@ data/synthetic/*.duckdb
 
 # Local outputs
 docs/explore_output.txt
+
+eval/gold_candidates.md

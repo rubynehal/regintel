@@ -70,11 +70,12 @@ python -m regintel.ingest.chunk
 python -m regintel.rag.index
 python -m regintel.rag.search "How often must high-risk customers update KYC?"
 python eval/smoke_retrieval.py
-python eval/compare_retrieval.py  
+python eval/compare_retrieval.py
 
 # CFPB complaint narratives for the classifier
 python -m regintel.data.prepare_cfpb
 ```
+
 ## Retrieval (so far)
 Measured on 12 smoke questions with known paragraph answers ([eval/smoke_questions.jsonl](eval/smoke_questions.jsonl)).
 
