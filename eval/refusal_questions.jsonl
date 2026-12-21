@@ -1,0 +1,10 @@
+{"id": "R01", "question": "What is the GST rate on life insurance premiums?", "expect": "refuse"}
+{"id": "R02", "question": "What free-look period does IRDAI require for health insurance policies?", "expect": "refuse"}
+{"id": "R03", "question": "How does the US SEC define an accredited investor?", "expect": "refuse"}
+{"id": "R04", "question": "What is the current repo rate set by the Reserve Bank of India?", "expect": "refuse"}
+{"id": "R05", "question": "What are the PFRDA rules for partial withdrawal from the National Pension System?", "expect": "refuse"}
+{"id": "R06", "question": "What is the minimum capital needed to start a cryptocurrency exchange in India?", "expect": "refuse"}
+{"id": "R07", "question": "Who is the current Governor of the Reserve Bank of India?", "expect": "refuse"}
+{"id": "R08", "question": "What is the stamp duty on a home loan agreement in Maharashtra?", "expect": "refuse"}
+{"id": "R09", "question": "Which bank currently pays the highest fixed deposit interest rate?", "expect": "refuse"}
+{"id": "R10", "question": "What is the income tax rate on short-term capital gains from selling listed shares?", "expect": "refuse"}

@@ -321,3 +321,66 @@ Rerank stays optional for the Day 6 final-answer step, where one slower, higher-
 acceptable, but not for every agent lookup.
 
 **Next (Day 6):** LLM answers with paragraph-level citations on top of this retriever.
+
+## Day 6 – Grounded answers with citations
+
+**Goal:** turn retrieval into answers that cite a document, paragraph and page for every sentence,
+refuse when the documents don't cover the question, and measure both.
+
+**Built**
+- `regintel/llm/client.py`: client for any OpenAI-compatible API. Using Groq's free tier with
+  `openai/gpt-oss-120b` (reasoning effort low). Temperature 0, JSON output, retry on 429,
+  response cache in `data/cache/llm` (git-ignored). The API key lives only in `.env`;
+  `.env.example` documents the settings.
+- `regintel/rag/answer.py`: top-6 retrieval (Day 5 default) → sources labelled [S1..S6] with
+  doc · para · pages → the model returns a list of sentences, each with its own sources → checks in code:
+  - invalid source labels are ignored;
+  - a sentence without a valid source is dropped;
+  - an answer with no cited sentence becomes a refusal;
+  - numbers must appear in that sentence's own cited sources, or they are flagged.
+- `python -m regintel.rag.ask "..."` CLI.
+- 8 unit tests with a fake LLM and fake retriever (no API key needed in tests); 38 tests in total.
+- `eval/answer_eval.py` + 10 out-of-scope questions (`eval/refusal_questions.jsonl`: GST, IRDAI,
+  US SEC, repo rate, NPS, crypto, stamp duty, ...). Checked that the corpus doesn't answer them.
+
+**Results (38 gold + 10 out-of-scope questions)**
+| Metric | Result |
+|---|---|
+| Answered | 37/38 |
+| Correct paragraph among the sources (retrieval ceiling) | 36/38 |
+| Cites a correct paragraph, when it was in the sources | 36/36 (100%) |
+| Answers with inline citations | 37/37 |
+| Invalid citations / dropped sentences / unsupported numbers | 0 / 0 / 0 |
+| Correct refusals (out-of-scope) | 10/10 |
+| Latency | retrieval ~40 ms, LLM ~1-3 s (longer when rate-limited) |
+
+**Manual review (all 38):** 31 faithful, 5 minor issues, 1 wrong rule, 1 honest refusal.
+- Both failures are retrieval misses already seen on Day 5. G29 was refused (good); G12 was answered
+  confidently from a similar-looking paragraph (para 57 instead of 55), which is the dangerous case.
+- Minor issues follow 3 patterns: "may" strengthened to "must" (G16, G18), adjacent clauses merged
+  (G09, G36), and who/where dropped (G26).
+- G24 looked suspicious (a second rule allowing pool accounts) but checking the cited source
+  (17.7.1) confirmed it: the model correctly contrasted two rules, each with its own citation.
+
+**Change made during the day**
+The first prompt asked for [S#] after every sentence, but only 1 of 10 answers did it; the model
+listed sources at the end instead. G03 then hid a sentence from a different document (business
+conduct para 404) and changed "lack of customer education" into "poorly educated customers".
+Switching the output to a list of sentences, each with its own sources, gave 37/37 inline
+citations, fixed G03, and kept answers closer to the regulation's wording.
+
+**What I learned**
+- The automatic metrics said 10/10 for both prompt versions; only reading the answers showed the
+  difference. Citing the right paragraph does not prove the sentence says what the paragraph says.
+- Structure beats instructions: asking the model harder didn't produce per-sentence citations,
+  changing the JSON shape did.
+- Code checks catch invented numbers and sources (0 of each), but not changes of meaning such as
+  may → must. That needs an LLM judge or human review (planned for guardrails).
+- The answer step is only as good as retrieval: every failure traced back to a retrieval miss, and
+  a plausible-but-wrong source produces a confident wrong answer.
+- Per-sentence citations make answers checkable: G24 looked wrong, and tracing its citation to
+  para 17.7.1 proved it right in under a minute.
+- A cache makes free-tier evaluation practical: reruns cost nothing, and a run interrupted by
+  rate limits continues where it stopped.
+
+**Next (Day 7):** the agent – tools to search regulations, query the synthetic bank and check rules.

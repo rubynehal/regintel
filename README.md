@@ -5,8 +5,8 @@ documents, citing document, paragraph and page. RegIntel can also check (synthet
 card and complaint records against those rules using tools, and refuses when the documents
 don't support an answer.
 
-**Status:** Day 5 of 14 – hybrid retrieval with routing and acronym expansion, evaluated on a
-38-question held-out gold set (0.90 MRR, 35 ms/query)
+**Status:** Day 6 of 14 – cited answers over RBI & SEBI documents: every sentence cites its source,
+out-of-scope questions are refused (10/10), and the correct source is cited 36/36 times when retrieved
 
 ## Architecture (planned)
 ```mermaid
@@ -55,6 +55,7 @@ Validation: **161/161 detected, 0 missed, 0 false alarms**; hard negatives never
 ```bash
 python -m venv .venv && .venv\Scripts\activate
 pip install -r requirements.txt
+copy .env.example .env          # then put your own LLM_API_KEY in .env (never commit it)
 
 # Corpus (download the PDFs listed in data/manifest.csv into data/raw/<issuer>/ first)
 python src/regintel/ingest/parse_pdfs.py
@@ -74,16 +75,29 @@ python -m regintel.rag.index
 python -m regintel.rag.search "How often must high-risk customers update KYC?"   # hybrid + glossary
 python -m regintel.rag.search "When is the FMR due?" --rerank                    # slower, higher quality
 
+# Cited answers (needs the LLM key in .env)
+python notebooks/test_llm.py                                                     # 1 call, checks the key
+python -m regintel.rag.ask "Within how many days must a credit card be closed after the customer asks?"
+
 # Evaluation
 python eval/check_gold.py                  # validate the gold set
-python eval/evaluate.py --set gold         # all configs on the 38-question gold set
-python eval/evaluate.py --set smoke        # the 12-question smoke set
-python eval/show_misses.py                 # questions the default config misses
+python eval/evaluate.py --set gold         # retrieval: all configs on the 38-question gold set
+python eval/evaluate.py --set smoke        # retrieval: the 12-question smoke set
+python eval/show_misses.py                 # questions the default retrieval misses
 python eval/compare_retrieval.py           # Day 4 comparison (smoke set)
+python eval/answer_eval.py                 # answers: 38 gold + 10 out-of-scope (48 LLM calls, cached)
 
-# Tests
+# Tests (no API key or network needed)
 pytest -q
 ```
+
+The first run downloads `bge-small-en-v1.5` (about 130 MB) and, only with `--rerank`,
+`bge-reranker-base` (about 1.1 GB). After that, `$env:HF_HUB_OFFLINE="1"` skips the online check.
+No Hugging Face token is needed.
+Cited answers use a free LLM through any OpenAI-compatible API. I use Groq's free tier with
+`openai/gpt-oss-120b`; settings are in `.env.example`. A local model through Ollama also works by
+changing `.env`. LLM responses are cached in `data/cache/llm/`, so re-running an evaluation costs
+no extra requests.
 
 ## Retrieval
 
@@ -107,6 +121,32 @@ for BM25. An optional cross-encoder reranker (`bge-reranker-base`) reorders the 
   so the gold set is the number to trust.
 - How the gold set was built, including 3 documented label fixes: [`eval/README.md`](eval/README.md).
   Full write-up: [`docs/build_log.md`](docs/build_log.md) (Day 5).
+
+## Answers
+
+The top 6 chunks go to the LLM as numbered sources. The model returns a list of sentences, each with
+its own sources, and code checks every citation and number before the answer is shown: sentences
+without a valid source are dropped, and an answer with no cited sentence becomes a refusal.
+
+| Metric (38 gold + 10 out-of-scope questions) | Result |
+|---|---|
+| Correct paragraph cited, when it was retrieved | 36/36 |
+| Answers with a citation on every sentence | 37/37 |
+| Invented sources / unsupported numbers | 0 / 0 |
+| Out-of-scope questions refused | 10/10 |
+| Manual review of all 38 answers | 31 faithful, 5 minor, 1 wrong (retrieval miss), 1 honest refusal |
+
+Example:
+
+> **Q:** Within how many days must a card issuer close a credit card after the customer asks, and what is the penalty for delay?
+>
+> **A:** A card issuer must close the credit card within seven working days of the customer's request. [S1]
+> If it delays, it must pay a penalty of ₹500 for each calendar day of delay. [S1]
+>
+> `[S1] RBI · rbi_cards · para 19 · pages 11-12`
+
+What the checks can't catch yet: changes of meaning such as "may" becoming "must" (2 of 38 answers).
+That is planned for the guardrails step. Details: [`docs/build_log.md`](docs/build_log.md) (Day 6).
 
 ## Docs
 [Design](docs/design.md) · [Data model](docs/data_model.md) · [Rule sources](docs/rule_sources.md) · [Build log](docs/build_log.md)
