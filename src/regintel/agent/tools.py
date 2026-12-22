@@ -2,7 +2,8 @@
 
 Every tool returns plain text with ids the agent must cite:
   regulations -> [rbi_cards:00029]   (a chunk id from search_regulations)
-Bank tools (customer records, rule checks) are added in bank_tools.py.
+Bank tools (customer records, rule checks) are in bank_tools.py; the complaint classifier tool
+(Day 9) is in complaint_tools.py.
 """
 from langchain_core.tools import tool
 
@@ -39,6 +40,11 @@ def default_tools():
     try:
         from regintel.agent.bank_tools import BANK_TOOLS
         tools += BANK_TOOLS
+    except ImportError:
+        pass
+    try:
+        from regintel.agent.complaint_tools import COMPLAINT_TOOLS
+        tools += COMPLAINT_TOOLS
     except ImportError:
         pass
     return tools

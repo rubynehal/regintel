@@ -87,3 +87,19 @@ def test_numbers_checked_against_that_sentences_own_sources():
 def test_spaced_citation_label_is_read():
     r = check_answer({"answer": "Seven working days [ S1].", "refused": False}, HITS)
     assert r["cited"] == [1] and not r["refused"]
+
+
+def test_digits_inside_ids_are_not_checked_as_numbers():
+    data = {"sentences": [{"text": "Under CMP-01 the bank must reply within 30 days.", "sources": ["S1"]}],
+            "refused": False}
+    hits = [{"text": "Complaints must be answered within 30 days.", "doc_id": "rbi_cards"}]
+    r = check_answer(data, hits)
+    assert r["unsupported_numbers"] == []
+
+
+def test_round_bracket_labels_are_removed():
+    data = {"sentences": [{"text": "It was unanswered for 75 days (S3).", "sources": ["S1"]}],
+            "refused": False}
+    hits = [{"text": "75 days without response", "doc_id": "data:rule:CMP-01:C-1042"}]
+    r = check_answer(data, hits)
+    assert "(S3)" not in r["answer"] and r["answer"].startswith("It was unanswered for 75 days.")

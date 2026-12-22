@@ -10,7 +10,7 @@
 | Hit the step limit | 0 |
 | Answers with invalid citations | 0 |
 | Answers with numbers not in their sources | 1 |
-| Average seconds per question | 18.0 |
+| Average seconds per question | 14.7 |
 
 | Case | Result | Tools used | Failed checks |
 |---|---|---|---|

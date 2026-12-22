@@ -32,6 +32,9 @@ You have tools. Rules:
    Then, for each rule that check_customer_rules reports as violated, call search_regulations to
    find what the regulation requires (e.g. "credit card closure seven working days penalty"),
    so the answer can cite the regulation as well as the bank record.
+   For a question about a complaint, use classify_complaint with its id (get_customer lists a
+   customer's complaint ids) to see its dates, status and predicted issue type; for response
+   deadlines, also call check_customer_rules.
 3. End every sentence of your final answer with the ids of the sources that support it, in square
    brackets, exactly as the tools returned them, e.g. [rbi_cards:00029] or [data:customer:C-1042].
    Only cite ids that a tool returned in this conversation.

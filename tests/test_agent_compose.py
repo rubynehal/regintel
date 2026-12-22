@@ -47,3 +47,17 @@ def test_memory_claim_with_irrelevant_source_is_flagged():
 def test_no_evidence_means_refusal_without_calling_the_llm():
     r = compose_answer("anything", ["Invalid customer id 'x'."], llm=None)
     assert r["refused"] and r["answer"] == REFUSAL
+
+
+def test_facts_of_cited_violations_are_always_appended():
+    llm = FakeLLM({"sentences": [
+        {"text": "The bank did not close C-2210's card on time.", "sources": ["S4"]}], "refused": False})
+    r = compose_answer("Was C-2210's closure on time?", OUTPUTS, llm=llm)
+    assert "Rule-check facts: CARD-01 (card K-1): requested 2026-11-02, 16 working days, penalty Rs 6500." in r["answer"]
+    assert r["answer"].rstrip().endswith("[data:rule:CARD-01:C-2210]")
+
+
+def test_no_facts_line_when_no_violation_is_cited():
+    llm = FakeLLM({"sentences": [{"text": "Closure is due in seven working days.", "sources": ["S1"]}],
+                   "refused": False})
+    assert "Rule-check facts" not in compose_answer("Closure deadline?", OUTPUTS, llm=llm)["answer"]

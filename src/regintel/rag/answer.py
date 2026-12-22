@@ -35,6 +35,8 @@ Reply with JSON only, in this shape:
 
 CITE_RE = re.compile(r"\[\s*S\s*(\d+)\s*\]")
 NUM_RE = re.compile(r"\d+(?:[.,]\d+)*")
+ID_TOKEN_RE = re.compile(r"\b[A-Za-z]+(?:-[A-Za-z]+)*-\d+\b")         # ids like CMP-01, KYC-01, C-1042
+PAREN_LABEL_RE = re.compile(r"\(\s*S\d+(?:\s*[,;]\s*S\d+)*\s*\)")      # stray "(S3)" or "(S1, S2)" labels
 
 
 def source_header(i, h):
@@ -73,6 +75,9 @@ def parse_json(raw):
 
 
 def numbers_in(text):
+    """Numbers in a text, ignoring digits that belong to ids (CMP-01, C-1042, rbi_cards:00028)."""
+    text = ID_TOKEN_RE.sub(" ", text)
+    text = re.sub(r"\b\w+:\d+\b", " ", text)
     return {n.replace(",", "") for n in NUM_RE.findall(text)}
 
 
@@ -102,7 +107,8 @@ def check_answer(data, hits):
     n = len(hits)
     kept, invalid, dropped, unsupported = [], set(), 0, set()
     for text, labels in raw:
-        text = CITE_RE.sub("", text).strip()
+        text = PAREN_LABEL_RE.sub("", CITE_RE.sub("", text))
+        text = re.sub(r"\s+([.,;])", r"\1", text).strip()
         if not text:
             continue
         valid = sorted(x for x in labels if 1 <= x <= n)
