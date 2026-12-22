@@ -234,3 +234,5 @@ docs/explore_output.txt
 
 eval/gold_candidates.md
 data/cache/
+
+models/

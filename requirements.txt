@@ -10,4 +10,6 @@ chromadb>=0.5,<3
 rank-bm25>=0.2,<1
 langgraph
 langchain-openai
+scikit-learn
+joblib
 -e .

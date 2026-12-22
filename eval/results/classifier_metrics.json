@@ -1,0 +1,66 @@
+{
+  "validation": {
+    "majority class (baseline)": {
+      "accuracy": 0.1786,
+      "macro_f1": 0.016,
+      "weighted_f1": 0.0541,
+      "top3_accuracy": 0.3256,
+      "fit_seconds": 6.2
+    },
+    "TF-IDF + logistic regression": {
+      "accuracy": 0.6067,
+      "macro_f1": 0.5759,
+      "weighted_f1": 0.5981,
+      "top3_accuracy": 0.8768,
+      "fit_seconds": 180.5
+    },
+    "TF-IDF + linear SVM": {
+      "accuracy": 0.5971,
+      "macro_f1": 0.5615,
+      "weighted_f1": 0.5859,
+      "top3_accuracy": 0.8577,
+      "fit_seconds": 29.9
+    }
+  },
+  "selected": "TF-IDF + logistic regression",
+  "test": {
+    "accuracy": 0.6021,
+    "macro_f1": 0.5496,
+    "weighted_f1": 0.5895,
+    "top3_accuracy": 0.8785
+  },
+  "info": {
+    "rows_raw": 135820,
+    "duplicates_removed": 18935,
+    "classes": [
+      "Attempts to collect debt not owed",
+      "Charged fees or interest you didn't expect",
+      "Closing an account",
+      "Closing your account",
+      "False statements or representation",
+      "Fees or interest",
+      "Fraud or scam",
+      "Getting a credit card",
+      "Incorrect information on your report",
+      "Managing an account",
+      "Opening an account",
+      "Other features, terms, or problems",
+      "Other transaction problem",
+      "Problem caused by your funds being low",
+      "Problem when making payments",
+      "Problem with a lender or other company charging your account",
+      "Problem with a purchase shown on your statement",
+      "Took or threatened to take negative or legal action",
+      "Written notification about debt"
+    ],
+    "coverage": 0.799,
+    "split_sizes": {
+      "train": 68913,
+      "val": 10269,
+      "test": 14211
+    },
+    "train_end": "2025-10-01",
+    "val_end": "2026-01-01",
+    "min_count": 1500
+  }
+}
