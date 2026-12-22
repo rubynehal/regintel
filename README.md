@@ -5,25 +5,28 @@ documents, citing document, paragraph and page. RegIntel can also check (synthet
 card and complaint records against those rules using tools, and refuses when the documents
 don't support an answer.
 
-**Status:** Day 8 of 14 – cited answers, a LangGraph agent over the synthetic bank, and a complaint
-issue classifier (macro-F1 0.65, top-3 accuracy 95% on 2026 complaints)
+**Status:** Day 9 of 14 – cited answers, a LangGraph agent with 4 tools over the synthetic bank
+(9/10 scenario tests on Day 7), a complaint classifier (macro-F1 0.65) and a measured PII guard
+(precision and recall 1.0)
 
-## Architecture (planned)
+## Architecture
 ```mermaid
 flowchart LR
     DOCS[("RBI & SEBI PDFs<br/>+ manifest.csv")] --> PARSE["Parse + clean<br/>PyMuPDF"]
     PARSE --> CHUNK["Structure-aware<br/>chunking"]
     CHUNK --> IDX[("ChromaDB + BM25<br/>vectors + metadata")]
-    USER["Analyst question"] --> API["FastAPI (Docker)"]
-    API --> AGENT["LangGraph agent"]
+    USER["Analyst question"] --> AGENT["LangGraph agent<br/>(gathers evidence)"]
     AGENT -->|search_regulations| IDX
-    AGENT -->|query_customers| DB[("DuckDB<br/>synthetic bank")]
-    AGENT -->|check_rules| RULES["13 cited SQL rules"]
-    AGENT -->|classify_complaint| ML["scikit-learn model"]
-    AGENT --> GUARD["Guardrails<br/>PII · grounding · refusal"]
-    GUARD --> ANSWER["Cited answer"]
-    ANSWER -.-> EVAL["Evaluation in CI<br/>+ Langfuse traces"]
+    AGENT -->|get_customer| DB[("DuckDB<br/>synthetic bank, read-only")]
+    AGENT -->|check_customer_rules| RULES["13 cited SQL rules"]
+    AGENT -->|classify_complaint| ML["Complaint classifier<br/>(PII masked first)"]
+    AGENT --> COMPOSE["Grounded answer<br/>sources per sentence"]
+    COMPOSE --> VERIFY["Citation + number checks"]
+    VERIFY --> ANSWER["Cited answer"]
+    VERIFY -.->|planned| GUARD["LLM judge · PII guard on answers"]
+    ANSWER -.->|planned| API["FastAPI · Docker · CI"]
 ```
+Solid lines are built; dotted lines are planned.
 
 ## Corpus
 11 official documents (latest versions, Dec 2026), 2,030 pages, ~953K tokens:
@@ -79,6 +82,10 @@ python -m regintel.rag.search "When is the FMR due?" --rerank                   
 python notebooks/test_llm.py                                                     # 1 call, checks the key
 python -m regintel.rag.ask "Within how many days must a credit card be closed after the customer asks?"
 
+# Agent (tools: regulations, customer records, rule checks, complaint classifier)
+python -m regintel.agent.ask "Did the bank close customer C-2210's credit card on time? If not, what penalty does it owe?"
+python -m regintel.agent.ask "What is the GST rate on life insurance?" --draft    # shows the draft the checks block
+
 # Complaint classifier (no API key needed)
 python notebooks/explore_cfpb.py                         # look at the CFPB data first
 python -m regintel.ml.train_classifier --with-product    # train + evaluate (~12 min)
@@ -91,6 +98,9 @@ python eval/evaluate.py --set smoke        # retrieval: the 12-question smoke se
 python eval/show_misses.py                 # questions the default retrieval misses
 python eval/compare_retrieval.py           # Day 4 comparison (smoke set)
 python eval/answer_eval.py                 # answers: 38 gold + 10 out-of-scope (48 LLM calls, cached)
+python eval/agent_eval.py                  # agent: 12 scenario cases (~45 LLM calls)
+python eval/pii_eval.py                    # PII guard: complaints, 2,000 customers, regulations (no LLM)
+python eval/classify_bank_complaints.py    # classifier on the bank's own complaints (no LLM)
 
 # Tests (no API key or network needed)
 pytest -q
@@ -153,6 +163,39 @@ Example:
 What the checks can't catch yet: changes of meaning such as "may" becoming "must" (2 of 38 answers).
 That is planned for the guardrails step. Details: [`docs/build_log.md`](docs/build_log.md) (Day 6).
 
+## Agent
+
+A LangGraph agent decides which tools to call; the final answer is then written only from the
+evidence those tools returned, with the same per-sentence citation checks as the answers above.
+Exact facts (days overdue, working days, penalties) come from the SQL rule checks, never from the LLM.
+
+| Tool | What it returns | Citation |
+|---|---|---|
+| `search_regulations` | RBI / SEBI passages (hybrid retrieval) | `[rbi_cards:00028]` |
+| `get_customer` | One customer's record (no personal details) | `[data:customer:C-1042]` |
+| `check_customer_rules` | Violations of the 13 validated SQL rules, with facts and source paragraph | `[data:rule:CARD-01:C-2210]` |
+| `classify_complaint` | A complaint's dates and status, plus the classifier's predicted issue (PII masked first) | `[data:complaint:CMP-50716]` |
+
+Safety: read-only database, no LLM-written SQL (fixed queries with bound parameters), validated ids,
+personal data masked or never returned, 6-step limit, and every cited id checked against the tool results.
+
+Example:
+
+> **Q:** Is customer C-1042's periodic KYC up to date? What does RBI require?
+>
+> **Tools:** `check_customer_rules(C-1042)` → `search_regulations("periodic KYC updation every 2 years high risk")`
+>
+> **A:** Customer C-1042's periodic KYC is not up to date; the last KYC was on 2023-06-10, was due on
+> 2025-06-10 and is overdue by 553 days. [data:rule:KYC-01:C-1042] RBI requires that high-risk customers
+> must have their KYC updated at least once every two years from the date of the last KYC updation
+> (or account opening). [rbi_kyc:00079]
+
+**Scenario tests (Day 7): 9/10 passed**: story customers, two hard negatives (no false alarms), a clean
+customer, a regulation-only question, an out-of-scope question (refused), an unknown customer and a
+prompt-injection attempt. The failure (A02) was a correct but incomplete answer (penalty given, delay
+omitted); Day 9 fixes it by adding the rule-check facts in code, and adds two complaint cases.
+Details: [`eval/results/agent_eval.md`](eval/results/agent_eval.md) and [`docs/build_log.md`](docs/build_log.md).
+
 ## Complaint classifier
 
 Predicts what a complaint is about (19 CFPB issue types) from its text, to route complaints and spot
@@ -172,6 +215,24 @@ The same words can mean different problems for different products ("took money f
 is a "lender charging your account" issue for a checking account, but "fraud or scam" / "other
 transaction problem" for a money-transfer service), so the product, which a bank always knows at intake,
 was the biggest improvement. Full report: [`eval/results/classifier_report_product.md`](eval/results/classifier_report_product.md).
+On the bank's own (synthetic, short, templated) complaints the model transfers poorly (e.g. every loan
+category maps to one issue), so the agent tool shows the bank's category as fact and the model's output
+as a prediction ([`eval/results/bank_complaints_classified.md`](eval/results/bank_complaints_classified.md)).
+
+## Guardrails
+
+**PII guard** (`regintel/guard/pii.py`): finds and masks emails, Indian phone numbers, card numbers
+(Luhn check), Aadhaar and PAN; keeps public regulator and exchange emails. Measured without an LLM:
+
+| Check | Result |
+|---|---|
+| 718 complaints (labelled) | precision 1.000, recall 1.000 |
+| 2,000 customers' phones and emails, every format | 2,000/2,000 each |
+| 6,607 regulation chunks | only public office numbers found |
+
+Getting there took four measured versions: one fix that "sounded obviously true" (no phone starts
+with "00") broke recall for 76 numbers and was caught at once by the evaluation.
+Planned: an LLM judge for changes of meaning (may → must) and the guard on user input and final answers.
 
 ## Docs
 [Design](docs/design.md) · [Data model](docs/data_model.md) · [Rule sources](docs/rule_sources.md) · [Build log](docs/build_log.md)

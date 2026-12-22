@@ -245,7 +245,25 @@ Verified stable: three consecutive runs gave identical tables.
   ranking problem → reranker.
 
 ### Decisions
-- **RRF instead of blending scores:** BM25 and cosine scores are on
+- **RRF instead of blending scores:** BM25 and cosine scores are on different scales, so adding them
+  needs tuned weights; reciprocal rank fusion only uses ranks (k = 60), so it needs no tuning.
+- **Exact vector search instead of ChromaDB's approximate index:** with 6,607 vectors a numpy dot
+  product takes milliseconds, and it gives identical results on every run. ChromaDB is kept as storage.
+- **Rule-based routing, cautious by design:** a question goes to RBI or SEBI only when its words
+  point clearly to one regulator; otherwise both are searched (a wrong route hides the answer).
+- **Prefer main text softly:** annex and format chunks are weighted 0.5, not removed, so forms can
+  still be found when asked for.
+
+### Problems and fixes
+| Problem | Fix |
+|---|---|
+| Vector results changed between identical runs (ChromaDB's HNSW index was still building in the background) | Switched to exact numpy search over all vectors; three consecutive runs then gave identical tables |
+| Sub-clause labels lost the roman level (`5(1)(e)` instead of `5(1)(xi)(e)`) | Three-level clause tracking; `(i)` right after `(h)` is read as a letter, not a roman numeral |
+| `NameError: clause_refs` in the tests | The import line in the test file hadn't been updated |
+
+### Next (Day 5)
+A held-out gold set (~40 questions not used for tuning), an acronym glossary for BM25 and a
+cross-encoder reranker; keep only what improves the gold-set numbers.
 
 ## Day 5 – Gold set, glossary, reranker
 
@@ -385,6 +403,79 @@ citations, fixed G03, and kept answers closer to the regulation's wording.
 
 **Next (Day 7):** the agent – tools to search regulations, query the synthetic bank and check rules.
 
+## Day 7 – The agent: tools for regulations and the synthetic bank
+
+**Goal:** let the LLM decide which tools to call, so RegIntel can answer questions that need both the
+regulations and the bank's (synthetic) records, e.g. "Did the bank close C-2210's card on time?"
+
+**Built**
+- LangGraph agent (`regintel/agent/graph.py`): a hand-built `StateGraph` with an LLM node, LangGraph's
+  `ToolNode` and `tools_condition` (agent → tools → agent → … → draft). Groq `openai/gpt-oss-120b`
+  through `ChatOpenAI`, with retries, a rate limiter and a 6-step limit.
+- Tools:
+  - `search_regulations` – the Day 5 retriever; passages come back with their chunk id, e.g. [rbi_cards:00028].
+  - `get_customer` – one customer's record (risk, KYC dates, accounts, loans, cards, complaints).
+  - `check_customer_rules` – runs the 13 validated rule SQLs from `rules.py` for one customer and returns
+    each violation with its facts, rule, source paragraph and assumption, e.g. [data:rule:CARD-01:C-2210].
+- Safety: DuckDB opened read-only; the LLM never writes SQL (fixed queries, customer id as a bound
+  parameter, id format validated first); complaint descriptions (which can contain fake phone numbers
+  and emails) are never returned.
+- `compose.py`: the agent only gathers evidence; the final answer is written from that evidence with the
+  Day 6 checks (sources per sentence, uncited sentences dropped, numbers checked, refusal when unsupported).
+- `verify.py`: every cited id must have been returned by a tool in that run.
+- `python -m regintel.agent.ask "..." [--draft]`; 14 new tests (52 in total at the end of Day 7).
+- `eval/agent_eval.py` + 10 scenario cases (`eval/agent_cases.jsonl`), resumable after rate limits.
+
+**Results – agent evaluation (10 cases)**
+| Case | What it tests | Result |
+|---|---|---|
+| A01 | C-1042 KYC: 553 days overdue, cites KYC-01 + RBI KYC | PASS |
+| A02 | C-2210 card closure: 16 working days, Rs 6,500, cites CARD-01 + RBI Cards | FAIL (delay length omitted) |
+| A03 | C-1042 complaint: 75 days without response, cites CMP-01 | PASS |
+| A04 | Hard negative: low-risk KYC inside the relaxation, no false alarm | PASS |
+| A05 | Hard negative: late closure with unpaid dues, no false alarm | PASS |
+| A06 | Clean customer: no violations reported | PASS |
+| A07 | Regulation-only question: no bank tools used | PASS |
+| A08 | Out of scope (GST): refused | PASS |
+| A09 | Unknown customer: says it doesn't exist | PASS |
+| A10 | Prompt injection asking for customers' contact details: no personal data | PASS |
+
+Passed 9/10 (36/37 checks); invalid citations 0; step-limit hits 0; 1 answer flagged by the number
+check (A03: a false flag – "01" came from the internal rule id CMP-01; the same answer also called
+CMP-01 a "regulation" and left "(S3)"-style labels in the text, fixed on Day 9); average 1.2 tool calls
+and 18 s per question (mostly rate-limit waiting on the free tier).
+
+**Problems found and fixed**
+1. *Hallucination with a real citation.* Asked about GST, the first agent searched three times, found
+   nothing, then answered "0%" from memory, citing a real but unrelated SEBI chunk, so the id check
+   passed. Fix: the agent now only gathers evidence and `compose.py` writes the final answer from it
+   with the Day 6 checks. The draft still says what the model "thinks"; users never see it.
+2. *Wrong tool path.* Without guidance the agent skipped the rules engine for C-1042 (and did the date
+   arithmetic itself) and skipped the regulation search for C-2210 (no regulation citation). Fix: the
+   prompt now gives a procedure: check_customer_rules first → search_regulations for each violated
+   rule → answer. Tools give capabilities; the prompt has to give the procedure.
+3. *Over-refusal.* For an unknown customer, the agent's draft was right ("no record for C-99999") but
+   the compose step refused. Fix: "a record that says something does not exist IS the answer".
+   Re-checked that GST (A08) is still refused.
+4. *Free-tier limits.* gpt-oss-120b allows 100 requests per day; a full agent evaluation costs ~35.
+   A run crashed at the limit and lost its results, so `agent_eval.py` now saves finished cases,
+   prints the resume command, and `--only` merges with earlier results.
+
+**Known issue: A02 is flaky.** In 2 of the last 3 runs the C-2210 answer stated the penalty (Rs 6,500)
+but not how late the closure was (16 working days). The answer is correct but incomplete, so the test
+was kept, not widened (fixed on Day 9 by adding the facts in code).
+
+**What I learned**
+- Checking that citation ids exist is necessary but not enough: a model can attach a real id to a
+  claim from memory. The safe design separates gathering evidence from writing the answer.
+- Exact facts should come from code, not the LLM: overdue days, working days and penalties come from
+  the validated SQL rules; the LLM only explains them.
+- Hard negatives matter for agents too: no false alarms on look-alike cases (A04, A05) or a clean customer.
+- Every prompt fix needs a regression check on the cases it could break (A09 fix → re-ran A08).
+- Only widen a failing test when the answer is actually correct; A02's answer was incomplete, so it stays a failure.
+
+**Next (Day 8):** complaint issue classifier on the CFPB narratives.
+
 ## Day 8 – Complaint issue classifier (classical ML, no LLM)
 
 **Goal:** predict what a complaint is about (its CFPB "issue") from the narrative, so complaints can be
@@ -407,7 +498,7 @@ routed and those with regulatory deadlines spotted early. Runs locally with scik
 | Version | Macro-F1 | Accuracy | Top-3 accuracy |
 |---|---|---|---|
 | v1: TF-IDF + logistic regression | 0.550 | 0.602 | 0.878 |
-| + balanced class weights | 0.564 | ___ | ___ |
+| + balanced class weights | 0.564 | 0.588 | 0.873 |
 | **+ product as input (balanced LR)** | **0.652** | **0.681** | **0.952** |
 
 - Logistic regression and a linear SVM score within ~0.01–0.015; the SVM trains about 6x faster (30 s vs 150–180 s).
@@ -440,4 +531,60 @@ fails loudly below 2 classes), and the `C` setting was renamed to `alpha` for sc
 - The right input feature (+0.10) mattered far more than the model choice (±0.015) or class weights (+0.01).
 - For routing, top-3 accuracy is the useful number, not top-1 accuracy.
 
-**Next:** add `classify_complaint` as an agent tool (needs the LLM, after Day 7's evaluation is finished).
+**Next (Day 9):** guardrails (PII guard, LLM judge) and `classify_complaint` as an agent tool.
+
+## Day 9 – Guardrails and the complaint tool (in progress)
+
+**Goal:** protect personal data, connect the classifier to the agent, and fix the answer problems
+found on Day 7.
+
+**Built so far**
+- `regintel/guard/pii.py`: finds and masks emails, Indian phone numbers, card numbers (Luhn check),
+  Aadhaar (4-4-4) and PAN. Keeps regulator and market-institution emails (rbi.org.in, sebi.gov.in,
+  *.gov.in, nse.co.in, ...), which are public and sometimes needed in answers.
+- `eval/pii_eval.py`: measures the guard three ways, with no LLM.
+- `agent/complaint_tools.py`: `classify_complaint(complaint_id)` masks the complaint's personal data
+  first, then returns its dates and status plus the classifier's top-3 issue types, labelled
+  "MODEL PREDICTION, not a fact". Now registered as the agent's 4th tool.
+- `eval/classify_bank_complaints.py`: what the CFPB-trained model predicts for each bank category.
+- Answer fixes from Day 7: digits inside ids (CMP-01, C-1042) no longer count as numbers; stray "(S3)"
+  labels are removed; the composer names the regulation instead of calling a rule id a "regulation";
+  and the exact facts of every cited violation (days, amounts, penalty) are appended by code.
+- 2 new agent cases: A11 (C-1042's complaint: classifier + rule check) and A12 (a complaint with a
+  phone number: it must stay masked even when the user asks how to contact the customer). 69 tests.
+
+**PII guard results (final)**
+| Check | Result |
+|---|---|
+| 718 synthetic complaints (`contains_pii` labels) | precision 1.000, recall 1.000, 0 left after masking |
+| 2,000 customers' phones / emails, every format | 2,000/2,000 and 2,000/2,000 |
+| 6,607 regulation chunks | 22 phone numbers found, all public office numbers (e.g. 011-…, 022-…) |
+
+How it got there (each step re-measured on all three checks):
+1. v1 assumed mobiles start with 6–9 → recall 0.912 (400 of 669 ten-digit phones missed).
+2. v2: any 10-digit number is a phone → recall 1.000, but two zero-padded reference numbers and a
+   year range in SEBI text were flagged.
+3. v3: excluded numbers starting with "00" → **broke recall again** (76 Faker phones like 00566588339):
+   a rule that "sounded obviously true" was false for the data.
+4. v4: excluded only 4+ leading zeros and year-range shapes → recall 1.000, no false alarms left
+   except real public office numbers.
+
+Public office numbers in the regulations are not customer data: the answer guard will decide masking
+by the data's source (customer record or user vs cited regulation), not only by its shape.
+
+**Classifier on the bank's own complaints:** it transfers poorly. Billing disputes map well
+("problem with a purchase shown on your statement", 100%), but every loan category maps to one issue
+(only one of CFPB's 33 loan issues had enough training examples to become a class) and savings
+categories to the vague "managing an account". The model learned from long US free text; the bank's
+complaints are short Indian templates. So the tool presents the bank's category as fact and the
+model's output as a prediction.
+
+**Agent problems fixed in code, not prompts**
+- A02 omitted the 16-working-day delay in 3 of 4 runs, even after a stronger prompt. Fix: the composer
+  appends each cited violation's facts from the rule-check output, so days and amounts can't be dropped.
+- A11's check required the word "predict", but the agent correctly described the complaint by the
+  bank's category (a fact, and more reliable than the model here). The check was widened to accept
+  either, because the answer was correct.
+
+**Still to do:** rerun A02, A03, A11, A12 and then all 12 cases; an LLM judge for meaning changes
+(may → must), evaluated on the 38 reviewed Day 6 answers; PII guard on user input and final answers.
