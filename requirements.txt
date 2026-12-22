@@ -8,4 +8,6 @@ pytest>=8,<9
 sentence-transformers>=3,<7
 chromadb>=0.5,<3
 rank-bm25>=0.2,<1
+langgraph
+langchain-openai
 -e .
