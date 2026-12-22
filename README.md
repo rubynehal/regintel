@@ -79,6 +79,11 @@ python -m regintel.rag.search "When is the FMR due?" --rerank                   
 python notebooks/test_llm.py                                                     # 1 call, checks the key
 python -m regintel.rag.ask "Within how many days must a credit card be closed after the customer asks?"
 
+# Complaint classifier (no API key needed)
+python notebooks/explore_cfpb.py                         # look at the CFPB data first
+python -m regintel.ml.train_classifier --with-product    # train + evaluate (~12 min)
+python -m regintel.ml.predict "The company took money from my account twice" --product "Checking or savings account"
+
 # Evaluation
 python eval/check_gold.py                  # validate the gold set
 python eval/evaluate.py --set gold         # retrieval: all configs on the 38-question gold set
@@ -86,9 +91,6 @@ python eval/evaluate.py --set smoke        # retrieval: the 12-question smoke se
 python eval/show_misses.py                 # questions the default retrieval misses
 python eval/compare_retrieval.py           # Day 4 comparison (smoke set)
 python eval/answer_eval.py                 # answers: 38 gold + 10 out-of-scope (48 LLM calls, cached)
-python notebooks/explore_cfpb.py                         # look at the CFPB data first
-python -m regintel.ml.train_classifier --with-product    # train + evaluate (~12 min, no API)
-python -m regintel.ml.predict "The company took money from my account twice" --product "Checking or savings account"
 
 # Tests (no API key or network needed)
 pytest -q
