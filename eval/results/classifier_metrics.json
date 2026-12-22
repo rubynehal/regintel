@@ -5,29 +5,43 @@
       "macro_f1": 0.016,
       "weighted_f1": 0.0541,
       "top3_accuracy": 0.3256,
-      "fit_seconds": 6.2
+      "fit_seconds": 7.6
     },
     "TF-IDF + logistic regression": {
       "accuracy": 0.6067,
       "macro_f1": 0.5759,
       "weighted_f1": 0.5981,
       "top3_accuracy": 0.8768,
-      "fit_seconds": 180.5
+      "fit_seconds": 193.5
+    },
+    "TF-IDF + logistic regression (balanced)": {
+      "accuracy": 0.5977,
+      "macro_f1": 0.5895,
+      "weighted_f1": 0.6006,
+      "top3_accuracy": 0.8716,
+      "fit_seconds": 163.0
     },
     "TF-IDF + linear SVM": {
       "accuracy": 0.5971,
       "macro_f1": 0.5615,
       "weighted_f1": 0.5859,
       "top3_accuracy": 0.8577,
-      "fit_seconds": 29.9
+      "fit_seconds": 34.2
+    },
+    "TF-IDF + linear SVM (balanced)": {
+      "accuracy": 0.5897,
+      "macro_f1": 0.5739,
+      "weighted_f1": 0.5899,
+      "top3_accuracy": 0.848,
+      "fit_seconds": 36.9
     }
   },
-  "selected": "TF-IDF + logistic regression",
+  "selected": "TF-IDF + logistic regression (balanced)",
   "test": {
-    "accuracy": 0.6021,
-    "macro_f1": 0.5496,
-    "weighted_f1": 0.5895,
-    "top3_accuracy": 0.8785
+    "accuracy": 0.5881,
+    "macro_f1": 0.5644,
+    "weighted_f1": 0.5891,
+    "top3_accuracy": 0.8734
   },
   "info": {
     "rows_raw": 135820,
@@ -61,6 +75,7 @@
     },
     "train_end": "2025-10-01",
     "val_end": "2026-01-01",
-    "min_count": 1500
+    "min_count": 1500,
+    "use_product": false
   }
 }

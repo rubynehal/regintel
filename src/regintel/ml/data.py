@@ -36,7 +36,12 @@ def load(path=PARQUET):
         FROM '{path}' WHERE narrative IS NOT NULL AND issue IS NOT NULL""").df()
 
 
-def prepare(df, min_count=MIN_COUNT, train_end=TRAIN_END, val_end=VAL_END):
+def with_product(text, product):
+    """Put the product in front of the text; a bank knows the product when a complaint arrives."""
+    return f"[product: {product}] {text}" if product else text
+
+
+def prepare(df, min_count=MIN_COUNT, train_end=TRAIN_END, val_end=VAL_END, use_product=False):
     df = df.dropna(subset=["narrative", "issue"]).copy()
     n_raw = len(df)
     df["text"] = df["narrative"].map(clean_text)
@@ -50,9 +55,12 @@ def prepare(df, min_count=MIN_COUNT, train_end=TRAIN_END, val_end=VAL_END):
     classes = sorted(counts[counts >= min_count].index)
     coverage = df["issue"].isin(classes).mean()
     df = df[df["issue"].isin(classes)].reset_index(drop=True)
+    if use_product:                       # after de-duplication, so both versions use the same rows
+        df["text"] = [with_product(t, p) for t, p in zip(df["text"], df["product"])]
 
     info = {"rows_raw": n_raw, "duplicates_removed": n_dupes, "classes": classes,
             "coverage": round(float(coverage), 4),
             "split_sizes": df["split"].value_counts().reindex(["train", "val", "test"]).fillna(0).astype(int).to_dict(),
-            "train_end": train_end, "val_end": val_end, "min_count": min_count}
+            "train_end": train_end, "val_end": val_end, "min_count": min_count,
+            "use_product": use_product}
     return df, info

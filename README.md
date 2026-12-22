@@ -5,8 +5,8 @@ documents, citing document, paragraph and page. RegIntel can also check (synthet
 card and complaint records against those rules using tools, and refuses when the documents
 don't support an answer.
 
-**Status:** Day 6 of 14 – cited answers over RBI & SEBI documents: every sentence cites its source,
-out-of-scope questions are refused (10/10), and the correct source is cited 36/36 times when retrieved
+**Status:** Day 8 of 14 – cited answers, a LangGraph agent over the synthetic bank, and a complaint
+issue classifier (macro-F1 0.65, top-3 accuracy 95% on 2026 complaints)
 
 ## Architecture (planned)
 ```mermaid
@@ -86,6 +86,9 @@ python eval/evaluate.py --set smoke        # retrieval: the 12-question smoke se
 python eval/show_misses.py                 # questions the default retrieval misses
 python eval/compare_retrieval.py           # Day 4 comparison (smoke set)
 python eval/answer_eval.py                 # answers: 38 gold + 10 out-of-scope (48 LLM calls, cached)
+python notebooks/explore_cfpb.py                         # look at the CFPB data first
+python -m regintel.ml.train_classifier --with-product    # train + evaluate (~12 min, no API)
+python -m regintel.ml.predict "The company took money from my account twice" --product "Checking or savings account"
 
 # Tests (no API key or network needed)
 pytest -q
@@ -147,6 +150,26 @@ Example:
 
 What the checks can't catch yet: changes of meaning such as "may" becoming "must" (2 of 38 answers).
 That is planned for the guardrails step. Details: [`docs/build_log.md`](docs/build_log.md) (Day 6).
+
+## Complaint classifier
+
+Predicts what a complaint is about (19 CFPB issue types) from its text, to route complaints and spot
+those with regulatory deadlines. TF-IDF + logistic regression, trained on 93K real CFPB narratives.
+
+- **Honest evaluation:** 18,277 exact duplicate narratives (template letters) removed before splitting;
+  split by date (train before Oct 2025, validate Q4 2025, test on 2026).
+- **Results on 2026 complaints:**
+
+| Version | Macro-F1 | Top-3 accuracy |
+|---|---|---|
+| Baseline (most common issue) | 0.02 | 0.33 |
+| Narrative only | 0.55 | 0.88 |
+| **Narrative + product** | **0.65** | **0.95** |
+
+The same words can mean different problems for different products ("took money from my account twice"
+is a "lender charging your account" issue for a checking account, but "fraud or scam" / "other
+transaction problem" for a money-transfer service), so the product, which a bank always knows at intake,
+was the biggest improvement. Full report: [`eval/results/classifier_report_product.md`](eval/results/classifier_report_product.md).
 
 ## Docs
 [Design](docs/design.md) · [Data model](docs/data_model.md) · [Rule sources](docs/rule_sources.md) · [Build log](docs/build_log.md)

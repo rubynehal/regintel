@@ -1,7 +1,7 @@
 """Classifier tests on a tiny made-up dataset (no real data or saved model needed)."""
 import pandas as pd
 
-from regintel.ml.data import clean_text, prepare
+from regintel.ml.data import clean_text, prepare, with_product
 from regintel.ml.predict import classify
 from regintel.ml.train_classifier import candidates
 
@@ -36,3 +36,17 @@ def test_model_learns_and_classify_returns_ranked_issues():
     model.fit(df.text, df.issue)
     out = classify("I was charged twice and want a refund", top=2, bundle={"model": model})
     assert out[0]["issue"] == "Billing dispute" and out[0]["score"] >= out[1]["score"]
+
+
+def test_product_prefix_is_added_after_dedupe_and_keeps_the_same_rows():
+    plain, _ = prepare(toy(), min_count=10)
+    prod, info = prepare(toy(), min_count=10, use_product=True)
+    assert len(plain) == len(prod) and info["use_product"]
+    assert prod.text.iloc[0].startswith("[product: ")
+    assert with_product("text", None) == "text"
+
+
+def test_balanced_variants_are_candidates():
+    names = candidates()
+    assert "TF-IDF + logistic regression (balanced)" in names
+    assert names["TF-IDF + linear SVM (balanced)"].named_steps["clf"].class_weight == "balanced"

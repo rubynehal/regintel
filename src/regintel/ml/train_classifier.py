@@ -3,11 +3,12 @@
 Run from the repo root:
     python -m regintel.ml.train_classifier
     python -m regintel.ml.train_classifier --sample 20000     # quick trial on a random sample
+    python -m regintel.ml.train_classifier --with-product     # also give the model the product
 
 Steps: compare models on the VALIDATION period, pick the best by macro-F1, refit it on
 train + validation, then evaluate ONCE on the TEST period (the newest complaints).
-Writes models/complaint_classifier.joblib (git-ignored), eval/results/classifier_report.md
-and eval/results/classifier_metrics.json.
+Writes models/complaint_classifier[_product].joblib (git-ignored),
+eval/results/classifier_report[_product].md and eval/results/classifier_metrics[_product].json.
 """
 import argparse
 import json
@@ -26,28 +27,31 @@ from sklearn.svm import LinearSVC
 
 from regintel.ml.data import MIN_COUNT, load, prepare
 
-MODEL_PATH = Path("models/complaint_classifier.joblib")
 
 
 def tfidf():
     return TfidfVectorizer(ngram_range=(1, 2), min_df=5, max_df=0.9, sublinear_tf=True,
                            max_features=300_000, strip_accents="unicode", dtype=np.float32)
 
-def logreg():
+
+def logreg(class_weight=None):
     """Logistic regression with C=4 (alpha = 1/C in scikit-learn 1.10+)."""
     try:
-        return LogisticRegression(alpha=0.25, max_iter=2000)
+        return LogisticRegression(alpha=0.25, max_iter=2000, class_weight=class_weight)
     except TypeError:                       # older scikit-learn: no alpha yet
-        return LogisticRegression(C=4.0, max_iter=2000)
-    
+        return LogisticRegression(C=4.0, max_iter=2000, class_weight=class_weight)
+
+
 def candidates():
+    """"balanced" weights make mistakes on small classes cost more (counters the pull to big classes)."""
     return {
         "majority class (baseline)": Pipeline([("tfidf", TfidfVectorizer(max_features=10)),
                                                ("clf", DummyClassifier(strategy="most_frequent"))]),
-        "TF-IDF + logistic regression": Pipeline([("tfidf", tfidf()),
-                                                  ("clf", logreg())]),
-        "TF-IDF + linear SVM": Pipeline([("tfidf", tfidf()),
-                                         ("clf", LinearSVC(C=0.5))]),
+        "TF-IDF + logistic regression": Pipeline([("tfidf", tfidf()), ("clf", logreg())]),
+        "TF-IDF + logistic regression (balanced)": Pipeline([("tfidf", tfidf()), ("clf", logreg("balanced"))]),
+        "TF-IDF + linear SVM": Pipeline([("tfidf", tfidf()), ("clf", LinearSVC(C=0.5))]),
+        "TF-IDF + linear SVM (balanced)": Pipeline([("tfidf", tfidf()),
+                                                    ("clf", LinearSVC(C=0.5, class_weight="balanced"))]),
     }
 
 
@@ -76,7 +80,10 @@ def evaluate(model, texts, y):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--sample", type=int, default=None, help="use a random sample of N rows (quick trial)")
+    ap.add_argument("--with-product", action="store_true", help="put the product in front of each text")
     args = ap.parse_args()
+    tag = "_product" if args.with_product else ""
+    model_path = Path(f"models/complaint_classifier{tag}.joblib")
 
     raw = load()
     min_count = MIN_COUNT
@@ -84,7 +91,7 @@ def main():
         n = min(args.sample, len(raw))
         min_count = max(50, round(MIN_COUNT * n / len(raw)))     # scale the class minimum to the sample
         raw = raw.sample(n, random_state=42)
-    df, info = prepare(raw, min_count=min_count)
+    df, info = prepare(raw, min_count=min_count, use_product=args.with_product)
     if len(info["classes"]) < 2:
         raise SystemExit(f"Only {len(info['classes'])} issue class(es) have >= {min_count} training "
                          "examples; use more data or a lower minimum.")
@@ -111,11 +118,12 @@ def main():
     report = classification_report(te.issue, pred, output_dict=True, zero_division=0)
     confusions = Counter((t, p) for t, p in zip(te.issue, pred) if t != p).most_common(8)
 
-    MODEL_PATH.parent.mkdir(exist_ok=True)
+    model_path.parent.mkdir(exist_ok=True)
     joblib.dump({"model": final, "name": best, "classes": info["classes"], "info": info,
-                 "test_metrics": test_m}, MODEL_PATH)
+                 "use_product": args.with_product, "test_metrics": test_m}, model_path)
 
-    out = ["# Complaint classifier (CFPB narratives → issue)", "",
+    title = "narrative + product" if args.with_product else "narrative only"
+    out = [f"# Complaint classifier (CFPB narratives → issue): {title}", "",
            f"- Data: {info['rows_raw']:,} narratives, {info['duplicates_removed']:,} exact duplicates removed; "
            f"{len(info['classes'])} issue classes with ≥{info['min_count']:,} training examples, "
            f"covering {info['coverage']:.0%} of complaints.",
@@ -137,11 +145,11 @@ def main():
     out += [f"| {t} | {p} | {n} |" for (t, p), n in confusions]
 
     Path("eval/results").mkdir(parents=True, exist_ok=True)
-    Path("eval/results/classifier_report.md").write_text("\n".join(out) + "\n", encoding="utf-8")
-    Path("eval/results/classifier_metrics.json").write_text(json.dumps(
+    Path(f"eval/results/classifier_report{tag}.md").write_text("\n".join(out) + "\n", encoding="utf-8")
+    Path(f"eval/results/classifier_metrics{tag}.json").write_text(json.dumps(
         {"validation": results, "selected": best, "test": test_m, "info": info}, indent=2), encoding="utf-8")
     print("\n" + "\n".join(out[out.index(f"## Test (newest complaints, evaluated once): {best}"):]))
-    print(f"\nSaved {MODEL_PATH}, eval/results/classifier_report.md, eval/results/classifier_metrics.json")
+    print(f"\nSaved {model_path}, eval/results/classifier_report{tag}.md, eval/results/classifier_metrics{tag}.json")
 
 
 if __name__ == "__main__":

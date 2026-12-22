@@ -1,0 +1,81 @@
+{
+  "validation": {
+    "majority class (baseline)": {
+      "accuracy": 0.1786,
+      "macro_f1": 0.016,
+      "weighted_f1": 0.0541,
+      "top3_accuracy": 0.3256,
+      "fit_seconds": 6.6
+    },
+    "TF-IDF + logistic regression": {
+      "accuracy": 0.6952,
+      "macro_f1": 0.6532,
+      "weighted_f1": 0.6846,
+      "top3_accuracy": 0.9489,
+      "fit_seconds": 151.0
+    },
+    "TF-IDF + logistic regression (balanced)": {
+      "accuracy": 0.6794,
+      "macro_f1": 0.6636,
+      "weighted_f1": 0.6816,
+      "top3_accuracy": 0.9463,
+      "fit_seconds": 138.0
+    },
+    "TF-IDF + linear SVM": {
+      "accuracy": 0.6898,
+      "macro_f1": 0.6438,
+      "weighted_f1": 0.6761,
+      "top3_accuracy": 0.932,
+      "fit_seconds": 29.5
+    },
+    "TF-IDF + linear SVM (balanced)": {
+      "accuracy": 0.6831,
+      "macro_f1": 0.6577,
+      "weighted_f1": 0.6808,
+      "top3_accuracy": 0.9261,
+      "fit_seconds": 31.1
+    }
+  },
+  "selected": "TF-IDF + logistic regression (balanced)",
+  "test": {
+    "accuracy": 0.681,
+    "macro_f1": 0.6525,
+    "weighted_f1": 0.6829,
+    "top3_accuracy": 0.9518
+  },
+  "info": {
+    "rows_raw": 135820,
+    "duplicates_removed": 18935,
+    "classes": [
+      "Attempts to collect debt not owed",
+      "Charged fees or interest you didn't expect",
+      "Closing an account",
+      "Closing your account",
+      "False statements or representation",
+      "Fees or interest",
+      "Fraud or scam",
+      "Getting a credit card",
+      "Incorrect information on your report",
+      "Managing an account",
+      "Opening an account",
+      "Other features, terms, or problems",
+      "Other transaction problem",
+      "Problem caused by your funds being low",
+      "Problem when making payments",
+      "Problem with a lender or other company charging your account",
+      "Problem with a purchase shown on your statement",
+      "Took or threatened to take negative or legal action",
+      "Written notification about debt"
+    ],
+    "coverage": 0.799,
+    "split_sizes": {
+      "train": 68913,
+      "val": 10269,
+      "test": 14211
+    },
+    "train_end": "2025-10-01",
+    "val_end": "2026-01-01",
+    "min_count": 1500,
+    "use_product": true
+  }
+}

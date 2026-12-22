@@ -384,3 +384,60 @@ citations, fixed G03, and kept answers closer to the regulation's wording.
   rate limits continues where it stopped.
 
 **Next (Day 7):** the agent – tools to search regulations, query the synthetic bank and check rules.
+
+## Day 8 – Complaint issue classifier (classical ML, no LLM)
+
+**Goal:** predict what a complaint is about (its CFPB "issue") from the narrative, so complaints can be
+routed and those with regulatory deadlines spotted early. Runs locally with scikit-learn, no API calls.
+
+**Data checks first** (`notebooks/explore_cfpb.py`): 135,820 narratives, 66 issues, median 729 characters.
+- **18,277 exact duplicate narratives (13%)**, mostly template letters. Removed *before* splitting,
+  otherwise identical text would sit in both train and test and inflate the scores.
+- A spike in 2025 Q1 (32K complaints, about 3x a normal quarter).
+- Kept the 19 issues with ≥1,500 training examples: 93,393 complaints, 80% coverage.
+
+**Evaluation design**
+- Split by date like a real deployment: train before Oct 2025 (68,913), validation Oct–Dec 2025
+  (10,269), test = 2026 (14,211, the newest complaints).
+- Classes chosen from the training period only; model chosen on validation by macro-F1 (treats every
+  issue equally); best model refit on train + validation and tested on 2026.
+- Baseline: always predict the most common issue (macro-F1 0.016, accuracy 18%).
+
+**Results (test = 2026 complaints)**
+| Version | Macro-F1 | Accuracy | Top-3 accuracy |
+|---|---|---|---|
+| v1: TF-IDF + logistic regression | 0.550 | 0.602 | 0.878 |
+| + balanced class weights | 0.564 | ___ | ___ |
+| **+ product as input (balanced LR)** | **0.652** | **0.681** | **0.952** |
+
+- Logistic regression and a linear SVM score within ~0.01–0.015; the SVM trains about 6x faster (30 s vs 150–180 s).
+- More data helps: a 20K-row sample scored 0.470 vs 0.550 on the full data (v1).
+- Small drop from validation to test (e.g. 0.664 → 0.652): mild drift between late 2025 and 2026.
+
+**What the errors showed, and what I changed**
+1. *Planned merge of look-alike issues, not done.* "Closing an account" vs "Closing your account" and the
+   two fee issues looked like synonyms, but they were not confused with each other (F1 0.58–0.73); the
+   narratives name the product. Evidence didn't support merging, so I didn't.
+2. *Pull towards the biggest class.* v1's top confusions all predicted "Managing an account", with small
+   classes at high precision but low recall. Balanced class weights helped a little (+0.01 macro-F1).
+3. *Same words, different problem per product.* CFPB issue lists depend on the product, so I added the
+   product to the text (a bank always knows it at intake). +0.10 macro-F1: fraud 0.56 → 0.85, purchase
+   disputes 0.74 → 0.88, "lender charging your account" 0.28 → 0.48. Example: "took money from my account
+   twice without permission" → checking account: "lender charging your account" (0.76);
+   money transfer: "other transaction problem" / "fraud or scam".
+4. *Remaining confusions are label overlap within a product*, mainly in debt collection ("debt not owed"
+   vs "false statements" vs "written notification"): one complaint often fits several issues but the
+   consumer could pick only one. Top-3 accuracy of 95% suits routing: suggest the top 3 to a reviewer.
+
+**Honesty notes:** the balanced and product variants were added after the first test run, so the test
+set had been seen once before; selection was still done only on validation, and the +0.10 gain is far
+beyond noise. Small bug fixes on the way: a fixed class minimum broke sampled runs (now scales and
+fails loudly below 2 classes), and the `C` setting was renamed to `alpha` for scikit-learn 1.10+.
+
+**What I learned**
+- Look at the data before modelling: 13% duplicates would have inflated every score.
+- Let errors decide changes: the expected synonym problem wasn't real, the product problem was.
+- The right input feature (+0.10) mattered far more than the model choice (±0.015) or class weights (+0.01).
+- For routing, top-3 accuracy is the useful number, not top-1 accuracy.
+
+**Next:** add `classify_complaint` as an agent tool (needs the LLM, after Day 7's evaluation is finished).
