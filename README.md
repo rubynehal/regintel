@@ -81,6 +81,7 @@ python -m regintel.rag.search "When is the FMR due?" --rerank                   
 # Cited answers (needs the LLM key in .env)
 python notebooks/test_llm.py                                                     # 1 call, checks the key
 python -m regintel.rag.ask "Within how many days must a credit card be closed after the customer asks?"
+python -m regintel.rag.ask "I lost the key to my safe deposit locker. Who pays for breaking it open?" --judge
 
 # Agent (tools: regulations, customer records, rule checks, complaint classifier)
 python -m regintel.agent.ask "Did the bank close customer C-2210's credit card on time? If not, what penalty does it owe?"
@@ -101,6 +102,8 @@ python eval/answer_eval.py                 # answers: 38 gold + 10 out-of-scope 
 python eval/agent_eval.py                  # agent: 12 scenario cases (~45 LLM calls)
 python eval/pii_eval.py                    # PII guard: complaints, 2,000 customers, regulations (no LLM)
 python eval/classify_bank_complaints.py    # classifier on the bank's own complaints (no LLM)
+python eval/judge_eval.py                  # LLM judge vs. reviewed labels (~37 calls on gpt-oss-20b, cached)
+python eval/show_answer_sources.py G18     # one answer, sentence by sentence, with the sources it cites
 
 # Tests (no API key or network needed)
 pytest -q
@@ -232,7 +235,20 @@ as a prediction ([`eval/results/bank_complaints_classified.md`](eval/results/ban
 
 Getting there took four measured versions: one fix that "sounded obviously true" (no phone starts
 with "00") broke recall for 76 numbers and was caught at once by the evaluation.
-Planned: an LLM judge for changes of meaning (may → must) and the guard on user input and final answers.
+The guard runs where text enters and leaves: questions are masked before retrieval or the LLM see
+them, and answers are masked except for values quoted from a cited regulation (public office numbers).
+
+**LLM judge** (`regintel/guard/judge.py`, optional `--judge`): checks every sentence against the sources
+it cites, using a different model (gpt-oss-20b) from the one that wrote the answer.
+
+| Judged against my review of 37 answers | Caught | Missed | False flags | Precision | Recall |
+|---|---|---|---|---|---|
+| Original labels | 1 of 4 | 3 | 3 | 0.25 | 0.25 |
+| After checking every disagreement against the sources | 4 of 6 | 2 | 0 | 1.00 | 0.67 |
+
+The judge's "false alarms" were mostly my mistakes: it found a "should" → "must" change, a wrong
+citation and a wrong-direction claim that my manual review had missed. It still misses subtle changes
+of scope, so it's a second reviewer, not a replacement.
 
 ## Docs
 [Design](docs/design.md) · [Data model](docs/data_model.md) · [Rule sources](docs/rule_sources.md) · [Build log](docs/build_log.md)
