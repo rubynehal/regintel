@@ -16,4 +16,5 @@ joblib
 fastapi
 uvicorn
 httpx
+mcp==2.4.1
 -e .
