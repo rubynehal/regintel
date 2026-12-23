@@ -650,3 +650,61 @@ rebuilt from seed 42 on a clean machine and all 13 rules match the planted groun
 - A seeded data generator makes the whole pipeline reproducible on any machine, which CI now proves on every push.
 
 **Next (Day 12):** tracing (Langfuse) and running the LLM evaluations on demand.
+
+## Day 12: Tracing with Langfuse
+
+**Goal:** see inside every answer (which tools the agent called, what each LLM call received and
+returned, tokens and time) without making tracing a requirement for running the project.
+
+**Built**
+- `regintel/obs/tracing.py`: optional Langfuse tracing (Python SDK v5, free Langfuse Cloud).
+  - On only when both Langfuse keys are in `.env`; otherwise every helper is a no-op, so CI, the
+    tests and anyone without an account run unchanged. Tests force it off (`tests/conftest.py`).
+  - One trace per question: `rag.answer` and `agent.run` (`@observe`).
+  - Agent steps and tool calls through Langfuse's LangChain callback; every Groq call (prompt,
+    output, tokens, latency) through Langfuse's drop-in OpenAI client in `llm/client.py`.
+  - Privacy: the question is masked by the PII guard *before* the traced function starts, so
+    personal data never reaches the tracing service. Tool outputs were already PII-free.
+  - The CLIs flush buffered traces before exiting.
+- 2 tests (tracing off → helpers are no-ops; one key alone doesn't turn tracing on). 83 tests in total.
+
+**Results**
+- C-2210 traced end to end in one trace: `check_customer_rules` (CARD-01, 16 working days,
+  Rs 6,500) → `search_regulations` (top hit `rbi_cards:00028`, para 19) → cited answer with the
+  rule-check facts; verification in the trace output: 0 unknown citations, 0 uncited sentences.
+  Screenshot: `docs/langfuse_trace.png`.
+- The trace shows the agent's draft next to the final answer, so the Day 7 design (the agent
+  gathers evidence; the answer is written only from that evidence, with facts appended by code)
+  can be checked on one screen.
+- Tracing found where time goes: the first `search_regulations` call took 11.2 s because a fresh
+  process loads the embedding model and builds the BM25 index; later searches take ~35 ms
+  (Day 5). The API loads these once at startup, so only one-off CLI runs pay this cost.
+- Each Groq call is visible with its full input: the final agent step took 0.83 s and 2,337 tokens,
+  most of them the tool results (five regulation passages) plus the four tool descriptions,
+  which every step resends. That is what limits throughput on the free tier (8K tokens/minute).
+- The trace exposed a retrieval detail invisible in the answer: the agent's own query named no
+  regulator, so the router searched both, and 3 of the 5 passages were off-topic (SEBI mutual
+  funds, SEBI depositories, an unrelated card rule). The right paragraph was still #1 and the only
+  one cited. Possible fix: let the agent pass `issuer` to `search_regulations` (the retriever
+  already supports it).
+- Agent evaluation on the final code: **12/12 cases, 48/48 checks** (A12 re-run once the quota
+  reset; the Day 9 run had stopped before it), 0 invalid citations, 0 unsupported numbers.
+
+**Decision: no on-demand LLM evaluation in GitHub Actions.** Planned for today, then dropped: the
+answer and agent evaluations need the chunk files, the vector index and the LLM cache, which are
+deliberately not in the repository (data isn't committed). Rebuilding them on a runner means
+downloading the PDFs and ~8.5 minutes of embedding on every run. CI tests the code with fakes;
+the LLM evaluations run locally, where the data and cache live.
+
+**Problems and fixes**
+- My first connection check said `auth ok: False`: the one-line test never loaded `.env`
+  (the project's own code does). With `.env` loaded: `True`.
+- Langfuse's drop-in client prints as `openai.OpenAI`: it's the same class with tracing hooks
+  added, not a separate class, so that output was correct.
+
+**What I learned**
+- Make observability optional: a missing key should switch tracing off, not break tests or CI.
+- Decide *where* in the flow tracing starts: masking first keeps personal data out of a third-party service.
+- An evaluation pipeline in CI is only worth it if CI can get the data; check that before building it.
+
+**Next (Day 13):** an MCP server, so other AI clients can use RegIntel's tools.

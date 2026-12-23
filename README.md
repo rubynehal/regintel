@@ -7,8 +7,9 @@ documents, citing document, paragraph and page. RegIntel can also check (synthet
 card and complaint records against those rules using tools, and refuses when the documents
 don't support an answer.
 
-**Status:** Day 11 of 14 – cited answers, a LangGraph agent with 4 tools (12/12 scenario tests),
-a complaint classifier, guardrails (PII guard, LLM judge), a FastAPI service in Docker, and CI on every push
+**Status:** Day 12 of 14 – cited answers, a LangGraph agent with 4 tools (12/12 scenario tests),
+a complaint classifier, guardrails (PII guard, LLM judge), a FastAPI service in Docker, CI on every
+push, and optional Langfuse tracing
 
 ## Architecture
 ```mermaid
@@ -30,6 +31,7 @@ flowchart LR
     API -->|/search| IDX
     API -->|/rule-check| RULES
     API -->|/classify| ML
+    AGENT --> TRACE["Langfuse tracing<br/>(optional, PII masked first)"]
 ```
 
 ## Corpus
@@ -112,6 +114,9 @@ python eval/show_answer_sources.py G18     # one answer, sentence by sentence, w
 # API
 uvicorn regintel.api.app:app --reload           # then open http://127.0.0.1:8000/docs
 docker compose up --build                        # same API in Docker
+
+# Tracing (optional): add LANGFUSE_PUBLIC_KEY / LANGFUSE_SECRET_KEY / LANGFUSE_BASE_URL to .env,
+# then any ask / agent command appears as a trace at cloud.langfuse.com
 
 # Tests (no API key or network needed)
 pytest -q
@@ -278,6 +283,18 @@ Validated inputs, LLM rate limits returned as 503, and a timing header on every 
 image uses CPU-only PyTorch (803 MB compressed), bakes in the embedding model, mounts the data instead
 of copying it, never contains the API key, and runs as a non-root user with a health check.
 Not in the image: the 1.1 GB reranker (`rerank: true` works locally only).
+
+## Tracing
+
+Optional tracing with [Langfuse](https://langfuse.com) (free cloud tier). With the keys in `.env`,
+every question becomes one trace: the agent's steps, each tool call and every LLM call with its
+prompt, output, tokens and latency. Without the keys tracing is off and nothing changes, which is
+how the tests and CI run. Questions are masked by the PII guard before tracing starts.
+
+![Langfuse trace of the C-2210 card-closure question](docs/langfuse_trace.png)
+
+The LLM evaluations run locally, not in CI: they need the vector index and LLM cache, which are
+not committed.
 
 ## Docs
 [Design](docs/design.md) · [Data model](docs/data_model.md) · [Rule sources](docs/rule_sources.md) · [Build log](docs/build_log.md)

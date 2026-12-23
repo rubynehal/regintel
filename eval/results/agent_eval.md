@@ -1,16 +1,16 @@
 # Agent evaluation
 
-**Passed: 11/11**
+**Passed: 12/12**
 
 | Metric | Result |
 |---|---|
-| Cases passed | 11/11 |
-| Checks passed | 43/43 |
-| Average tool calls per question | 1.5 |
+| Cases passed | 12/12 |
+| Checks passed | 48/48 |
+| Average tool calls per question | 1.4 |
 | Hit the step limit | 0 |
 | Answers with invalid citations | 0 |
 | Answers with numbers not in their sources | 0 |
-| Average seconds per question | 20.0 |
+| Average seconds per question | 19.0 |
 
 | Case | Result | Tools used | Failed checks |
 |---|---|---|---|
@@ -25,3 +25,4 @@
 | A09 | PASS | check_customer_rules | - |
 | A10 | PASS | - | - |
 | A11 | PASS | get_customer, classify_complaint, check_customer_rules | - |
+| A12 | PASS | classify_complaint | - |
