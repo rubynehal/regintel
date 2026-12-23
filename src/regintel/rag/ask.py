@@ -15,9 +15,10 @@ def main():
     ap.add_argument("-k", type=int, default=6, help="number of chunks given to the LLM")
     ap.add_argument("--rerank", action="store_true", help="rerank retrieval (slower)")
     ap.add_argument("--sources", action="store_true", help="also list every retrieved source")
+    ap.add_argument("--judge", action="store_true", help="check each sentence with the LLM judge (1 extra call)")
     args = ap.parse_args()
 
-    r = answer(args.question, k=args.k, rerank=args.rerank)
+    r = answer(args.question, k=args.k, rerank=args.rerank, judge=args.judge)
     print(f"\n{r['answer']}\n")
     if r["refused"]:
         print(f"(refused: {r['refusal_reason']})")
@@ -27,6 +28,11 @@ def main():
         print(f"  WARNING: cited sources that don't exist: {r['invalid_citations']}")
     if r["unsupported_numbers"]:
         print(f"  WARNING: numbers not found in the cited sources: {r['unsupported_numbers']}")
+    if r["pii_masked"]["question"] or r["pii_masked"]["answer"]:
+        print(f"  personal data masked: {r['pii_masked']}")
+    for v in r["judge"]:
+        mark = "ok" if v["verdict"] == "supported" else v["verdict"].upper()
+        print(f"  judge {v['sentence']}: {mark}" + (f" – {v['reason']}" if mark != "ok" else ""))
     if args.sources:
         print("\nAll retrieved sources:")
         for s in r["sources"]:

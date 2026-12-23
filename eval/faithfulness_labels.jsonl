@@ -1,0 +1,6 @@
+{"id": "G09", "label": "overstated", "note": "says the policy holds the timeline clauses; the text puts them in the contract with the auditors"}
+{"id": "G16", "label": "overstated", "note": "ad valorem charges allowed only to cover incremental cost became 'must be ad valorem'"}
+{"id": "G18", "label": "overstated", "note": "charges 'may be recovered' became 'is to be borne' by the locker-hirer"}
+{"id": "G36", "label": "overstated", "note": "fugitive-economic-offender condition applied to the company; the text applies it to promoters/directors"}
+{"id": "G26", "label": "omission", "note": "drops the filing of the draft letter with SEBI; an omission, which a per-sentence judge cannot see (excluded from scoring)"}
+{"id": "G12", "label": "faithful", "note": "faithful to its (wrong, retrieved) source para 57; a retrieval miss, not a faithfulness error"}

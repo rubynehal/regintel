@@ -16,7 +16,7 @@ from langgraph.graph import START, StateGraph
 from langgraph.graph.message import add_messages
 from langgraph.prebuilt import ToolNode, tools_condition
 
-from regintel.agent.compose import compose_answer
+from regintel.agent.compose import compose_answer, split_evidence
 from regintel.agent.tools import default_tools
 from regintel.agent.verify import verify_answer
 
@@ -84,7 +84,9 @@ def build_agent(tools=None, llm=None):
     return g.compile()
 
 
-def run(question, agent=None, max_steps=MAX_STEPS, compose_llm=None):
+def run(question, agent=None, max_steps=MAX_STEPS, compose_llm=None, judge=False, judge_llm=None):
+    from regintel.guard.output import guard_answer, guard_input
+    question, question_pii = guard_input(question)          # never send personal data onwards
     agent = agent or build_agent()
     last, stopped = None, False
     try:
@@ -101,7 +103,18 @@ def run(question, agent=None, max_steps=MAX_STEPS, compose_llm=None):
     draft = messages[-1].content if messages and isinstance(messages[-1], AIMessage) else ""
 
     final = compose_answer(question, outputs, llm=compose_llm)
+    evidence = split_evidence(outputs)
+    public = [e["text"] for e in evidence if not e["id"].startswith("data:")]     # regulations only
+    final["answer"], answer_pii = guard_answer(final["answer"], public)
+
+    verdicts = []
+    if judge and not final["refused"]:
+        from regintel.guard.judge import judge_sentences, make_judge_llm, split_cited_sentences
+        verdicts = judge_sentences(question, split_cited_sentences(final["answer"]),
+                                   {e["id"]: e["text"] for e in evidence}, judge_llm or make_judge_llm())
+
     return {"question": question, "answer": final["answer"], "draft": draft,
+            "pii_masked": {"question": question_pii, "answer": answer_pii}, "judge": verdicts,
             "refused": final["refused"], "refusal_reason": final["refusal_reason"],
             "dropped_sentences": final["dropped_sentences"],
             "unsupported_numbers": final["unsupported_numbers"],

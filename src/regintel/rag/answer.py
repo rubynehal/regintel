@@ -143,7 +143,9 @@ def check_answer(data, hits):
     }
 
 
-def answer(question, k=6, rerank=False, llm=None, retriever=None):
+def answer(question, k=6, rerank=False, llm=None, retriever=None, judge=False, judge_llm=None):
+    from regintel.guard.output import guard_answer, guard_input
+    question, question_pii = guard_input(question)          # never send personal data onwards
     if retriever is None:
         from regintel.rag.retrieve import get_retriever
         retriever = get_retriever()
@@ -163,6 +165,16 @@ def answer(question, k=6, rerank=False, llm=None, retriever=None):
         result = check_answer(parse_json(raw), hits)
     t2 = time.perf_counter()
 
+    result["answer"], answer_pii = guard_answer(
+        result["answer"], [hits[i - 1]["text"] for i in result["cited"]])
+
+    verdicts = []
+    if judge and not result["refused"]:
+        from regintel.guard.judge import judge_sentences, make_judge_llm, split_cited_sentences
+        texts = {f"S{i}": h["text"] for i, h in enumerate(hits, 1)}
+        verdicts = judge_sentences(question, split_cited_sentences(result["answer"]), texts,
+                                   judge_llm or make_judge_llm())
+
     sources = [{"label": f"S{i}", "chunk_id": h.get("chunk_id"), "doc_id": h.get("doc_id"),
                 "issuer": h.get("issuer"), "para": h.get("para"), "para_ref": h.get("para_ref"),
                 "pages": f"{h.get('page_start')}-{h.get('page_end')}"} for i, h in enumerate(hits, 1)]
@@ -173,4 +185,6 @@ def answer(question, k=6, rerank=False, llm=None, retriever=None):
         "sources": sources,
         "retrieval_ms": round((t1 - t0) * 1000),
         "llm_ms": round((t2 - t1) * 1000),
+        "pii_masked": {"question": question_pii, "answer": answer_pii},
+        "judge": verdicts,
     }

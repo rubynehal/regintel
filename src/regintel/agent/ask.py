@@ -12,8 +12,9 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("question")
     ap.add_argument("--draft", action="store_true", help="also show the agent's own draft answer")
+    ap.add_argument("--judge", action="store_true", help="check each sentence with the LLM judge (1 extra call)")
     args = ap.parse_args()
-    r = run(args.question)
+    r = run(args.question, judge=args.judge)
 
     print("\nTools used:")
     for i, c in enumerate(r["tool_calls"], 1):
@@ -33,6 +34,11 @@ def main():
         print(f"WARNING: numbers not found in the cited sources: {r['unsupported_numbers']}")
     if r["dropped_sentences"]:
         print(f"note: {r['dropped_sentences']} uncited sentence(s) removed")
+    if r["pii_masked"]["question"] or r["pii_masked"]["answer"]:
+        print(f"note: personal data masked: {r['pii_masked']}")
+    for v in r["judge"]:
+        mark = "ok" if v["verdict"] == "supported" else v["verdict"].upper()
+        print(f"judge {v['sentence']}: {mark}" + (f" – {v['reason']}" if mark != "ok" else ""))
     if r["stopped_at_limit"]:
         print("WARNING: the agent hit the step limit; answer written from the evidence gathered so far")
 
