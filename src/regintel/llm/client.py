@@ -18,7 +18,7 @@ import time
 from pathlib import Path
 
 from dotenv import load_dotenv
-from openai import APIConnectionError, APITimeoutError, OpenAI, RateLimitError
+from openai import APIConnectionError, APITimeoutError, BadRequestError, OpenAI, RateLimitError
 
 load_dotenv()
 CACHE_DIR = Path("data/cache/llm")
@@ -77,6 +77,13 @@ class LLM:
                 delay = 5 * (attempt + 1)
                 print(f"  connection problem, retrying in {delay}s ...")
                 time.sleep(delay)
+            except BadRequestError as e:
+                if json_mode and "json" in str(e).lower():
+                    print("  model output failed JSON validation; retrying without JSON mode ...")
+                    kwargs.pop("response_format", None)
+                    json_mode = False
+                    continue
+                raise
         else:
             raise RuntimeError("LLM call failed after 6 attempts (rate limit or connection)")
 

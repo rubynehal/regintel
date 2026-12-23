@@ -5,9 +5,9 @@ documents, citing document, paragraph and page. RegIntel can also check (synthet
 card and complaint records against those rules using tools, and refuses when the documents
 don't support an answer.
 
-**Status:** Day 9 of 14 – cited answers, a LangGraph agent with 4 tools over the synthetic bank
-(9/10 scenario tests on Day 7), a complaint classifier (macro-F1 0.65) and a measured PII guard
-(precision and recall 1.0)
+**Status:** Day 9 of 14 – cited answers, a LangGraph agent with 4 tools (12/12 scenario tests),
+a complaint classifier (macro-F1 0.65), a PII guard (precision and recall 1.0) and an LLM judge
+(precision 1.00, recall 0.67)
 
 ## Architecture
 ```mermaid
@@ -22,8 +22,8 @@ flowchart LR
     AGENT -->|classify_complaint| ML["Complaint classifier<br/>(PII masked first)"]
     AGENT --> COMPOSE["Grounded answer<br/>sources per sentence"]
     COMPOSE --> VERIFY["Citation + number checks"]
-    VERIFY --> ANSWER["Cited answer"]
-    VERIFY -.->|planned| GUARD["LLM judge · PII guard on answers"]
+    VERIFY --> GUARD["PII guard + optional LLM judge"]
+    GUARD --> ANSWER["Cited answer"]
     ANSWER -.->|planned| API["FastAPI · Docker · CI"]
 ```
 Solid lines are built; dotted lines are planned.
@@ -149,7 +149,7 @@ without a valid source are dropped, and an answer with no cited sentence becomes
 | Answers with a citation on every sentence | 37/37 |
 | Invented sources / unsupported numbers | 0 / 0 |
 | Out-of-scope questions refused | 10/10 |
-| Manual review of all 38 answers | 31 faithful, 5 minor, 1 wrong (retrieval miss), 1 honest refusal |
+| Manual review of all 38 answers (after adjudication with the LLM judge) | 29 faithful, 7 with a sentence-level problem, 1 wrong (retrieval miss), 1 honest refusal |
 
 Example:
 
@@ -160,8 +160,8 @@ Example:
 >
 > `[S1] RBI · rbi_cards · para 19 · pages 11-12`
 
-What the checks can't catch yet: changes of meaning such as "may" becoming "must" (2 of 38 answers).
-That is planned for the guardrails step. Details: [`docs/build_log.md`](docs/build_log.md) (Day 6).
+Code checks can't catch changes of meaning such as "should" becoming "must"; the LLM judge in
+Guardrails catches most of them. Details: [`docs/build_log.md`](docs/build_log.md) (Days 6 and 9).
 
 ## Agent
 
@@ -190,11 +190,11 @@ Example:
 > must have their KYC updated at least once every two years from the date of the last KYC updation
 > (or account opening). [rbi_kyc:00079]
 
-**Scenario tests (Day 7): 9/10 passed**: story customers, two hard negatives (no false alarms), a clean
-customer, a regulation-only question, an out-of-scope question (refused), an unknown customer and a
-prompt-injection attempt. The failure (A02) was a correct but incomplete answer (penalty given, delay
-omitted); Day 9 fixes it by adding the rule-check facts in code, and adds two complaint cases.
-Details: [`eval/results/agent_eval.md`](eval/results/agent_eval.md) and [`docs/build_log.md`](docs/build_log.md).
+**Scenario tests: 12/12 passed** (9/10 on Day 7; the failure was a correct but incomplete answer,
+fixed on Day 9 by adding the rule-check facts in code): story customers, two hard negatives (no
+false alarms), a clean customer, a regulation-only question, an out-of-scope question (refused),
+an unknown customer, a prompt-injection attempt, a complaint classified with the model, and a
+complaint whose phone number must stay masked. Details: [`eval/results/agent_eval.md`](eval/results/agent_eval.md).
 
 ## Complaint classifier
 

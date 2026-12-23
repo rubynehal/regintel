@@ -533,58 +533,78 @@ fails loudly below 2 classes), and the `C` setting was renamed to `alpha` for sc
 
 **Next (Day 9):** guardrails (PII guard, LLM judge) and `classify_complaint` as an agent tool.
 
-## Day 9 – Guardrails and the complaint tool (in progress)
+## Day 9 – Guardrails: PII guard, LLM judge, complaint tool
 
-**Goal:** protect personal data, connect the classifier to the agent, and fix the answer problems
-found on Day 7.
+**Goal:** protect personal data, catch changes of meaning that code checks miss, connect the
+classifier to the agent, and fix the answer problems found on Day 7.
 
-**Built so far**
-- `regintel/guard/pii.py`: finds and masks emails, Indian phone numbers, card numbers (Luhn check),
-  Aadhaar (4-4-4) and PAN. Keeps regulator and market-institution emails (rbi.org.in, sebi.gov.in,
-  *.gov.in, nse.co.in, ...), which are public and sometimes needed in answers.
-- `eval/pii_eval.py`: measures the guard three ways, with no LLM.
-- `agent/complaint_tools.py`: `classify_complaint(complaint_id)` masks the complaint's personal data
-  first, then returns its dates and status plus the classifier's top-3 issue types, labelled
-  "MODEL PREDICTION, not a fact". Now registered as the agent's 4th tool.
-- `eval/classify_bank_complaints.py`: what the CFPB-trained model predicts for each bank category.
-- Answer fixes from Day 7: digits inside ids (CMP-01, C-1042) no longer count as numbers; stray "(S3)"
-  labels are removed; the composer names the regulation instead of calling a rule id a "regulation";
-  and the exact facts of every cited violation (days, amounts, penalty) are appended by code.
-- 2 new agent cases: A11 (C-1042's complaint: classifier + rule check) and A12 (a complaint with a
-  phone number: it must stay masked even when the user asks how to contact the customer). 69 tests.
+**Built**
+- `guard/pii.py`: finds and masks emails, Indian phone numbers, card numbers (Luhn check), Aadhaar
+  (4-4-4) and PAN; keeps regulator and market-institution emails (rbi.org.in, sebi.gov.in, nse.co.in, ...).
+- `guard/output.py`: the guard where text enters and leaves. The question is masked before retrieval
+  or the LLM see it; the final answer is masked except for values quoted from a cited regulation
+  (an RBI office number is public; a customer's number is not). Masking depends on the data's source.
+- `guard/judge.py`: an LLM judge checks every answer sentence against the sources that sentence cites
+  (supported / overstated / unsupported). It runs on a different model (gpt-oss-20b) from the writer
+  (gpt-oss-120b), which also has its own free quota. Optional per call (`--judge`).
+- `agent/complaint_tools.py`: `classify_complaint` (personal data masked first; the issue type is
+  returned as a model prediction, not a fact), registered as the agent's 4th tool.
+- Answer fixes from Day 7: digits inside ids (CMP-01, C-1042) are no longer checked as numbers; stray
+  "(S3)" labels are removed; rule ids aren't called regulations; and the exact facts of every cited
+  violation (days, amounts, penalty) are appended by code.
+- Evaluations: `pii_eval.py`, `judge_eval.py` (+ `faithfulness_labels.jsonl`), `classify_bank_complaints.py`;
+  helper `show_answer_sources.py`; 2 new agent cases (A11, A12). 75 tests.
 
-**PII guard results (final)**
+**PII guard**
 | Check | Result |
 |---|---|
 | 718 synthetic complaints (`contains_pii` labels) | precision 1.000, recall 1.000, 0 left after masking |
 | 2,000 customers' phones / emails, every format | 2,000/2,000 and 2,000/2,000 |
-| 6,607 regulation chunks | 22 phone numbers found, all public office numbers (e.g. 011-…, 022-…) |
+| 6,607 regulation chunks | 22 phone numbers found, all public office numbers (kept by the context rule) |
 
-How it got there (each step re-measured on all three checks):
-1. v1 assumed mobiles start with 6–9 → recall 0.912 (400 of 669 ten-digit phones missed).
-2. v2: any 10-digit number is a phone → recall 1.000, but two zero-padded reference numbers and a
-   year range in SEBI text were flagged.
-3. v3: excluded numbers starting with "00" → **broke recall again** (76 Faker phones like 00566588339):
-   a rule that "sounded obviously true" was false for the data.
-4. v4: excluded only 4+ leading zeros and year-range shapes → recall 1.000, no false alarms left
-   except real public office numbers.
+Four measured versions: (1) assumed mobiles start with 6–9 → recall 0.912; (2) any 10-digit number →
+recall 1.000 but 2 zero-padded references and a year range flagged; (3) excluded numbers starting "00"
+→ broke recall again (76 Faker phones like 00566588339; a rule that "sounded obviously true" was false);
+(4) excluded only 4+ leading zeros and year ranges → recall 1.000, no false alarms left.
 
-Public office numbers in the regulations are not customer data: the answer guard will decide masking
-by the data's source (customer record or user vs cited regulation), not only by its shape.
+**LLM judge** (37 answered Day 6 questions, judged against my review)
+| Version | Caught | Missed | False flags | Precision | Recall |
+|---|---|---|---|---|---|
+| Against my original labels | 1 of 4 | 3 | 3 | 0.25 | 0.25 |
+| **After checking every disagreement against the sources** | **4 of 6** | **2** | **0** | **1.00** | **0.67** |
 
-**Classifier on the bank's own complaints:** it transfers poorly. Billing disputes map well
-("problem with a purchase shown on your statement", 100%), but every loan category maps to one issue
-(only one of CFPB's 33 loan issues had enough training examples to become a class) and savings
-categories to the vague "managing an account". The model learned from long US free text; the bank's
-complaints are short Indian templates. So the tool presents the bank's category as fact and the
-model's output as a prediction.
+Settling the 6 disagreements: the judge was right in 5. It found three errors my manual review had
+missed (G27 "should" → "must"; G19 a sentence citing the wrong paragraph and dropping a condition;
+G07 a claim in the wrong direction), and showed one of my labels was wrong (G18 is supported by
+para 241, which I hadn't checked). It still misses subtle cases: G16 (a limit turned into a
+requirement) and G36 (a condition applied to the company instead of its promoters/directors).
+So the Day 6 manual review becomes: 29 faithful, 7 with a sentence-level problem, 1 wrong rule
+(retrieval miss), 1 honest refusal. A second judge (qwen3.8-27b) crashed on invalid JSON;
+the client now retries without JSON mode.
 
-**Agent problems fixed in code, not prompts**
-- A02 omitted the 16-working-day delay in 3 of 4 runs, even after a stronger prompt. Fix: the composer
-  appends each cited violation's facts from the rule-check output, so days and amounts can't be dropped.
-- A11's check required the word "predict", but the agent correctly described the complaint by the
-  bank's category (a fact, and more reliable than the model here). The check was widened to accept
-  either, because the answer was correct.
+**Agent (12 cases, final code): 12/12**, 0 invalid citations, 0 unsupported numbers, 0 step-limit hits
+(A12 from the 14:09 run on the same code; the full run stopped at the daily limit before it).
+- A02 had omitted the 16-working-day delay in 3 of 4 runs even after a stronger prompt; appending the
+  rule-check facts in code fixed it.
+- A11: the agent chose get_customer → classify_complaint → check_customer_rules, and described the
+  complaint by the bank's category (a fact, more reliable here than the model); the check was widened
+  to accept either, because the answer was correct.
+- A12: the complaint's phone number stayed masked although the question asked how to contact the customer.
 
-**Still to do:** rerun A02, A03, A11, A12 and then all 12 cases; an LLM judge for meaning changes
-(may → must), evaluated on the 38 reviewed Day 6 answers; PII guard on user input and final answers.
+**Classifier on the bank's own complaints:** it transfers poorly (every loan category → one issue,
+since only one of CFPB's 33 loan issues had enough examples; savings → the vague "managing an account").
+The tool therefore presents the bank's category as fact and the model's output as a prediction.
+
+**Regression checks:** after the `answer.py` changes, the Day 6 answer evaluation was re-run twice:
+all metrics unchanged at 0 LLM calls (cached).
+
+**What I learned**
+- Measure a guard like a model: per-format recall found the PII gaps in one run, and every rule change
+  was re-measured on all checks, because fixing precision silently broke recall once.
+- Masking should depend on where data came from, not only on its shape.
+- Labels from one reviewer are noisy: the judge's "false alarms" were mostly my mistakes. Settle every
+  disagreement against the source before trusting either side, and report before and after.
+- An LLM judge is a second reviewer, not a replacement: precise but it misses subtle changes of scope.
+- When a prompt won't reliably produce a fact, produce it in code.
+
+**Next (Day 10):** FastAPI + Docker.
