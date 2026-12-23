@@ -1,6 +1,9 @@
+{"id": "G07", "label": "unsupported", "note": "adjudicated: sentence 2 says depreciation decreases the rupee equivalent; para 307 does not say this and para 308 says the availed component is revalued higher (wrong direction); missed in the manual review, found by the judge"}
 {"id": "G09", "label": "overstated", "note": "says the policy holds the timeline clauses; the text puts them in the contract with the auditors"}
-{"id": "G16", "label": "overstated", "note": "ad valorem charges allowed only to cover incremental cost became 'must be ad valorem'"}
-{"id": "G18", "label": "overstated", "note": "charges 'may be recovered' became 'is to be borne' by the locker-hirer"}
-{"id": "G36", "label": "overstated", "note": "fugitive-economic-offender condition applied to the company; the text applies it to promoters/directors"}
+{"id": "G16", "label": "overstated", "note": "para 81(4) limits ad valorem charges to covering incremental cost; the answer turns the limit into a requirement ('must be ad valorem'); a close reading"}
+{"id": "G18", "label": "faithful", "note": "adjudicated: para 241, also cited, says breaking open is at the hirer's cost; the original label only checked para 243"}
+{"id": "G19", "label": "unsupported", "note": "adjudicated: sentence 2 cites para 37/38 but 'do not transfer or misuse' comes from para 41, and it drops 'during marketing of credit card products'; missed in the manual review, found by the judge"}
 {"id": "G26", "label": "omission", "note": "drops the filing of the draft letter with SEBI; an omission, which a per-sentence judge cannot see (excluded from scoring)"}
+{"id": "G27", "label": "overstated", "note": "adjudicated: the source says 'should', the answer says 'must'; missed in the manual review, found by the judge"}
+{"id": "G36", "label": "overstated", "note": "fugitive-economic-offender condition applied to the company; para 3.6.2.2.4 applies it to promoters/directors only"}
 {"id": "G12", "label": "faithful", "note": "faithful to its (wrong, retrieved) source para 57; a retrieval miss, not a faithfulness error"}

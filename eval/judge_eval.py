@@ -54,7 +54,7 @@ def main():
 
     out = [f"# LLM judge evaluation (judge: {JUDGE_MODEL})", "",
            f"Answers judged: {len(results)} of {len(rows)} (G26 omission excluded from scoring)", "",
-           "| Caught (of 4 known meaning changes) | Missed | False flags (on faithful answers) | Correctly passed | Precision | Recall |",
+           f"| Caught (of {tp + len(fn)} known problems) | Missed | False flags (on faithful answers) | Correctly passed | Precision | Recall |",
            "|---|---|---|---|---|---|",
            f"| {tp} | {len(fn)} | {len(fp)} | {tn} | {precision:.2f} | {recall:.2f} |", ""]
     for title, items in [("Caught", [x for x in scored if x["label"] != "faithful" and x["flagged"]]),
