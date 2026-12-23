@@ -19,6 +19,7 @@ from langgraph.prebuilt import ToolNode, tools_condition
 from regintel.agent.compose import compose_answer, split_evidence
 from regintel.agent.tools import default_tools
 from regintel.agent.verify import verify_answer
+from regintel.obs.tracing import langchain_callbacks, observe
 
 load_dotenv()
 
@@ -85,13 +86,21 @@ def build_agent(tools=None, llm=None):
 
 
 def run(question, agent=None, max_steps=MAX_STEPS, compose_llm=None, judge=False, judge_llm=None):
-    from regintel.guard.output import guard_answer, guard_input
+    from regintel.guard.output import guard_input
     question, question_pii = guard_input(question)          # never send personal data onwards
+    return _run(question, question_pii, max_steps=max_steps, judge=judge,
+                agent=agent, compose_llm=compose_llm, judge_llm=judge_llm)
+
+
+@observe("agent.run")                                       # traced only AFTER the question is masked
+def _run(question, question_pii, max_steps=MAX_STEPS, judge=False, agent=None, compose_llm=None, judge_llm=None):
+    from regintel.guard.output import guard_answer
     agent = agent or build_agent()
     last, stopped = None, False
     try:
         for state in agent.stream({"messages": [HumanMessage(question)]},
-                                  config={"recursion_limit": 2 * max_steps + 1}, stream_mode="values"):
+                                  config={"recursion_limit": 2 * max_steps + 1,
+                                          "callbacks": langchain_callbacks()}, stream_mode="values"):
             last = state
     except GraphRecursionError:
         stopped = True

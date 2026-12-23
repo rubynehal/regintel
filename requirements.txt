@@ -9,6 +9,7 @@ sentence-transformers>=3,<7
 chromadb>=0.5,<3
 rank-bm25>=0.2,<1
 langgraph
+langfuse==5.3.0
 langchain-openai
 scikit-learn
 joblib

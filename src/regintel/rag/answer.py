@@ -15,6 +15,8 @@ import json
 import re
 import time
 
+from regintel.obs.tracing import observe
+
 REFUSAL = "I can't answer this from the RBI and SEBI documents I have."
 
 SYSTEM_PROMPT = f"""You are RegIntel, a compliance assistant for Indian banking (RBI) and securities (SEBI) regulation.
@@ -144,8 +146,15 @@ def check_answer(data, hits):
 
 
 def answer(question, k=6, rerank=False, llm=None, retriever=None, judge=False, judge_llm=None):
-    from regintel.guard.output import guard_answer, guard_input
+    from regintel.guard.output import guard_input
     question, question_pii = guard_input(question)          # never send personal data onwards
+    return _answer(question, question_pii, k=k, rerank=rerank, judge=judge,
+                   llm=llm, retriever=retriever, judge_llm=judge_llm)
+
+
+@observe("rag.answer")                                      # traced only AFTER the question is masked
+def _answer(question, question_pii, k=6, rerank=False, judge=False, llm=None, retriever=None, judge_llm=None):
+    from regintel.guard.output import guard_answer
     if retriever is None:
         from regintel.rag.retrieve import get_retriever
         retriever = get_retriever()

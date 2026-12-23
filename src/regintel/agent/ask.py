@@ -44,4 +44,8 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    try:
+        main()
+    finally:
+        from regintel.obs.tracing import shutdown
+        shutdown()                    # send any buffered traces before exiting

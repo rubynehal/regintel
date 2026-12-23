@@ -18,10 +18,13 @@ import time
 from pathlib import Path
 
 from dotenv import load_dotenv
-from openai import APIConnectionError, APITimeoutError, BadRequestError, OpenAI, RateLimitError
+from openai import APIConnectionError, APITimeoutError, BadRequestError, RateLimitError
+
+from regintel.obs.tracing import openai_class
 
 load_dotenv()
 CACHE_DIR = Path("data/cache/llm")
+OpenAI = openai_class()     # Langfuse's traced client when tracing is on, else the plain OpenAI client
 
 
 class LLM:
