@@ -57,7 +57,6 @@
 | The SEBI Mutual Funds Master Circular was replaced in Mar 2026 (aligned with the MF Regulations, 2026) | Used the Mar 20, 2026 version |
 | PowerShell showed Hindi and dashes as garbage (`à¤­...`, `â€“`) | Display issue only: Windows PowerShell reads files as Windows-1252. The file is valid UTF-8 (`Get-Content -Encoding UTF8` shows it correctly). |
 | PyMuPDF warning: the `fitz` import name is deprecated | Switched to `import pymupdf as fitz` |
-
 | SEBI Mutual Funds navigation lines ("Back to Index", "Master Circular ... as on March 20, 2026") survived the 50% header rule (each on 17-45% of pages) | Added a targeted `NAV_LINES` pattern instead of lowering the threshold (which would risk deleting real lines like "Explanation:"); verified with explore_pages.py |
 
 ### Observations for chunking (Day 3)
@@ -265,7 +264,7 @@ Verified stable: three consecutive runs gave identical tables.
 A held-out gold set (~40 questions not used for tuning), an acronym glossary for BM25 and a
 cross-encoder reranker; keep only what improves the gold-set numbers.
 
-## Day 5 – Gold set, glossary, reranker
+## Day 5: Gold set, glossary, reranker
 
 **Goal:** measure retrieval on questions the system was not tuned on, then try two improvements
 (acronym expansion and a cross-encoder reranker) and keep only what earns its cost.
@@ -340,7 +339,7 @@ acceptable, but not for every agent lookup.
 
 **Next (Day 6):** LLM answers with paragraph-level citations on top of this retriever.
 
-## Day 6 – Grounded answers with citations
+## Day 6: Grounded answers with citations
 
 **Goal:** turn retrieval into answers that cite a document, paragraph and page for every sentence,
 refuse when the documents don't cover the question, and measure both.
@@ -403,7 +402,7 @@ citations, fixed G03, and kept answers closer to the regulation's wording.
 
 **Next (Day 7):** the agent – tools to search regulations, query the synthetic bank and check rules.
 
-## Day 7 – The agent: tools for regulations and the synthetic bank
+## Day 7: The agent: tools for regulations and the synthetic bank
 
 **Goal:** let the LLM decide which tools to call, so RegIntel can answer questions that need both the
 regulations and the bank's (synthetic) records, e.g. "Did the bank close C-2210's card on time?"
@@ -476,7 +475,7 @@ was kept, not widened (fixed on Day 9 by adding the facts in code).
 
 **Next (Day 8):** complaint issue classifier on the CFPB narratives.
 
-## Day 8 – Complaint issue classifier (classical ML, no LLM)
+## Day 8: Complaint issue classifier (classical ML, no LLM)
 
 **Goal:** predict what a complaint is about (its CFPB "issue") from the narrative, so complaints can be
 routed and those with regulatory deadlines spotted early. Runs locally with scikit-learn, no API calls.
@@ -533,7 +532,7 @@ fails loudly below 2 classes), and the `C` setting was renamed to `alpha` for sc
 
 **Next (Day 9):** guardrails (PII guard, LLM judge) and `classify_complaint` as an agent tool.
 
-## Day 9 – Guardrails: PII guard, LLM judge, complaint tool
+## Day 9: Guardrails: PII guard, LLM judge, complaint tool
 
 **Goal:** protect personal data, catch changes of meaning that code checks miss, connect the
 classifier to the agent, and fix the answer problems found on Day 7.
@@ -608,3 +607,46 @@ all metrics unchanged at 0 LLM calls (cached).
 - When a prompt won't reliably produce a fact, produce it in code.
 
 **Next (Day 10):** FastAPI + Docker.
+
+## Day 10: API and Docker
+
+**Built**
+- `regintel/api/app.py` (FastAPI): `GET /health`, `POST /search`, `POST /ask`, `POST /agent`,
+  `GET /customers/{id}/rule-check`, `POST /classify`; interactive docs at `/docs`.
+  - Every question or text goes through the PII guard first.
+  - Pydantic validation: length limits, ranges, customer-id pattern (injection-style ids → 422).
+  - LLM rate limits → HTTP 503 with a clear message instead of a crash; unknown customer → 404.
+  - `/health` reports what is loaded and whether an API key is set, never the key itself.
+  - Timing header (`X-Process-Time-ms`) on every response; UTF-8 declared in every response.
+  - Dependency injection: tests swap the retriever, LLM and model for fakes, so the 6 API tests need
+    no data, models or key (81 tests in total).
+- Docker: `Dockerfile` + `docker-compose.yml`.
+  - CPU-only PyTorch (the default wheel bundles CUDA and is several GB larger); the embedding model is
+    baked in, so the container starts offline.
+  - Data and the trained model are mounted at run time, not copied, so the image holds no data;
+    the API key comes from `.env` at run time and is never in the image.
+  - Runs as a non-root user, with a Docker health check calling `/health`.
+  - Image: 803 MB compressed, 3.44 GB on disk. Ran healthy; same results as running locally.
+
+**Problems and fixes**
+- `/health` said "degraded" locally: the API never read `.env` (only the LLM client did, later). Fixed
+  with `load_dotenv()` at startup; Docker passes `.env` through `env_file` anyway.
+- Windows PowerShell 5.1 showed `â` instead of dashes and quotes: FastAPI's JSON responses didn't
+  state a charset, so PowerShell guessed an old encoding. Fixed by declaring `charset=utf-8` on every response.
+
+**Known limit:** the 1.1 GB reranker isn't baked into the image, so `rerank: true` doesn't work in Docker.
+
+## Day 11: Continuous integration
+
+**Built:** `.github/workflows/ci.yml` runs on every push and pull request, on a clean Ubuntu machine:
+install CPU PyTorch and the project → build the synthetic bank from seed 42 → check all 13 rules
+against the planted ground truth → run the tests. No API key or local data is needed (LLM tests use fakes).
+
+**Result:** green in about 2 minutes on the first run; 81 passed, 0 skipped. The synthetic bank is
+rebuilt from seed 42 on a clean machine and all 13 rules match the planted ground truth (161/161).
+
+**What I learned**
+- Designing for testability early paid off: fake LLMs and dependency injection meant CI needed no secrets.
+- A seeded data generator makes the whole pipeline reproducible on any machine, which CI now proves on every push.
+
+**Next (Day 12):** tracing (Langfuse) and running the LLM evaluations on demand.

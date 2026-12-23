@@ -1,13 +1,14 @@
 # RegIntel: agentic compliance copilot (RBI & SEBI)
 
+[![CI](https://github.com/rubynehal/regintel/actions/workflows/ci.yml/badge.svg)](https://github.com/rubynehal/regintel/actions/workflows/ci.yml)
+
 Ask compliance questions in plain English and get answers grounded only in official RBI and SEBI
 documents, citing document, paragraph and page. RegIntel can also check (synthetic) customer,
 card and complaint records against those rules using tools, and refuses when the documents
 don't support an answer.
 
-**Status:** Day 9 of 14 – cited answers, a LangGraph agent with 4 tools (12/12 scenario tests),
-a complaint classifier (macro-F1 0.65), a PII guard (precision and recall 1.0) and an LLM judge
-(precision 1.00, recall 0.67)
+**Status:** Day 11 of 14 – cited answers, a LangGraph agent with 4 tools (12/12 scenario tests),
+a complaint classifier, guardrails (PII guard, LLM judge), a FastAPI service in Docker, and CI on every push
 
 ## Architecture
 ```mermaid
@@ -24,9 +25,12 @@ flowchart LR
     COMPOSE --> VERIFY["Citation + number checks"]
     VERIFY --> GUARD["PII guard + optional LLM judge"]
     GUARD --> ANSWER["Cited answer"]
-    ANSWER -.->|planned| API["FastAPI · Docker · CI"]
+    USER2["HTTP client"] --> API["FastAPI (Docker)"]
+    API --> AGENT
+    API -->|/search| IDX
+    API -->|/rule-check| RULES
+    API -->|/classify| ML
 ```
-Solid lines are built; dotted lines are planned.
 
 ## Corpus
 11 official documents (latest versions, Dec 2026), 2,030 pages, ~953K tokens:
@@ -104,6 +108,10 @@ python eval/pii_eval.py                    # PII guard: complaints, 2,000 custom
 python eval/classify_bank_complaints.py    # classifier on the bank's own complaints (no LLM)
 python eval/judge_eval.py                  # LLM judge vs. reviewed labels (~37 calls on gpt-oss-20b, cached)
 python eval/show_answer_sources.py G18     # one answer, sentence by sentence, with the sources it cites
+
+# API
+uvicorn regintel.api.app:app --reload           # then open http://127.0.0.1:8000/docs
+docker compose up --build                        # same API in Docker
 
 # Tests (no API key or network needed)
 pytest -q
@@ -249,6 +257,27 @@ it cites, using a different model (gpt-oss-20b) from the one that wrote the answ
 The judge's "false alarms" were mostly my mistakes: it found a "should" → "must" change, a wrong
 citation and a wrong-direction claim that my manual review had missed. It still misses subtle changes
 of scope, so it's a second reviewer, not a replacement.
+
+## API
+
+```bash
+uvicorn regintel.api.app:app --reload          # local: http://127.0.0.1:8000/docs
+docker compose up --build                       # Docker: same URL; mounts ./data and ./models, reads .env
+```
+
+| Endpoint | What it does | LLM |
+|---|---|---|
+| `GET /health` | What's loaded; whether a key is set (never the key) | No |
+| `POST /search` | Hybrid retrieval (query masked for personal data) | No |
+| `GET /customers/{id}/rule-check` | The 13 rule checks for one customer | No |
+| `POST /classify` | Complaint issue classifier (personal data masked first) | No |
+| `POST /ask` | Cited answer, optional `judge` | Yes |
+| `POST /agent` | Agent with all 4 tools, optional `judge` | Yes |
+
+Validated inputs, LLM rate limits returned as 503, and a timing header on every response. The Docker
+image uses CPU-only PyTorch (803 MB compressed), bakes in the embedding model, mounts the data instead
+of copying it, never contains the API key, and runs as a non-root user with a health check.
+Not in the image: the 1.1 GB reranker (`rerank: true` works locally only).
 
 ## Docs
 [Design](docs/design.md) · [Data model](docs/data_model.md) · [Rule sources](docs/rule_sources.md) · [Build log](docs/build_log.md)
