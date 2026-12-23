@@ -1,0 +1,33 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Install CPU-only PyTorch (smaller and faster than the default wheel)
+        run: pip install torch --index-url https://download.pytorch.org/whl/cpu
+
+      - name: Install the project
+        run: pip install -r requirements.txt
+
+      - name: Build the synthetic bank (seed 42) and check every rule against the planted ground truth
+        run: |
+          mkdir -p data/synthetic data/processed
+          python -m regintel.data.generate_synthetic
+          python -m regintel.data.validate_rules
+
+      - name: Run the tests (fake LLMs, so no API key is needed)
+        run: pytest -q

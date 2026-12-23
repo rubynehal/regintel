@@ -12,4 +12,7 @@ langgraph
 langchain-openai
 scikit-learn
 joblib
+fastapi
+uvicorn
+httpx
 -e .

@@ -1,0 +1,11 @@
+# Start the API:  docker compose up --build     then open http://localhost:8000/docs
+services:
+  api:
+    build: .
+    image: regintel:latest
+    ports:
+      - "8000:8000"
+    env_file: .env              # LLM_API_KEY etc.; never baked into the image
+    volumes:
+      - ./data:/app/data        # chunks, vector index, synthetic bank, LLM cache
+      - ./models:/app/models:ro # trained complaint classifier
