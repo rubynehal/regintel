@@ -7,9 +7,9 @@ documents, citing document, paragraph and page. RegIntel can also check (synthet
 card and complaint records against those rules using tools, and refuses when the documents
 don't support an answer.
 
-**Status:** Day 12 of 14 – cited answers, a LangGraph agent with 4 tools (12/12 scenario tests),
+**Status:** Day 13 of 14 – cited answers, a LangGraph agent with 4 tools (12/12 scenario tests),
 a complaint classifier, guardrails (PII guard, LLM judge), a FastAPI service in Docker, CI on every
-push, and optional Langfuse tracing
+push, optional Langfuse tracing, and an MCP server for Claude Desktop and other MCP clients
 
 ## Architecture
 ```mermaid
@@ -32,6 +32,8 @@ flowchart LR
     API -->|/rule-check| RULES
     API -->|/classify| ML
     AGENT --> TRACE["Langfuse tracing<br/>(optional, PII masked first)"]
+    MCPC["MCP client<br/>(Claude Desktop, ...)"] --> MCP["MCP server<br/>4 evidence tools, no LLM"]
+    MCP --> IDX & DB & RULES & ML
 ```
 
 ## Corpus
@@ -117,6 +119,10 @@ docker compose up --build                        # same API in Docker
 
 # Tracing (optional): add LANGFUSE_PUBLIC_KEY / LANGFUSE_SECRET_KEY / LANGFUSE_BASE_URL to .env,
 # then any ask / agent command appears as a trace at cloud.langfuse.com
+
+# MCP server (for Claude Desktop / Claude Code; no LLM calls)
+python eval/mcp_smoke.py                          # in-memory check: lists and calls the tools
+python -m regintel.mcp_server.server              # stdio server (normally started by the MCP client)
 
 # Tests (no API key or network needed)
 pytest -q
@@ -295,6 +301,30 @@ how the tests and CI run. Questions are masked by the PII guard before tracing s
 
 The LLM evaluations run locally, not in CI: they need the vector index and LLM cache, which are
 not committed.
+
+## MCP server
+
+RegIntel's four evidence tools as an [MCP](https://modelcontextprotocol.io) server, so Claude Desktop,
+Claude Code or any MCP client can use them. The client's own model acts as the agent; RegIntel returns
+cited evidence only, so the tools make no LLM calls. Same safeguards as the agent: read-only database,
+validated ids, PII-masked input.
+
+Claude Desktop (Settings → Developer → Edit Config):
+```json
+{
+  "mcpServers": {
+    "regintel": {
+      "command": "C:\\path\\to\\regintel\\.venv\\Scripts\\python.exe",
+      "args": ["-m", "regintel.mcp_server.server"],
+      "env": { "HF_HUB_OFFLINE": "1" }
+    }
+  }
+}
+```
+
+| Rule check | Regulation search |
+|---|---|
+| ![Claude Desktop calling check_customer_rules](docs/mcp_claude_desktop_1_check_customer_rules.png) | ![Claude Desktop calling search_regulations](docs/mcp_claude_desktop_2_search_regulations.png) |
 
 ## Docs
 [Design](docs/design.md) · [Data model](docs/data_model.md) · [Rule sources](docs/rule_sources.md) · [Build log](docs/build_log.md)

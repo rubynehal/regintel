@@ -708,3 +708,44 @@ the LLM evaluations run locally, where the data and cache live.
 - An evaluation pipeline in CI is only worth it if CI can get the data; check that before building it.
 
 **Next (Day 13):** an MCP server, so other AI clients can use RegIntel's tools.
+
+## Day 13: MCP server
+
+**Goal:** let any MCP client (Claude Desktop, Claude Code, Cursor, ...) use RegIntel's tools directly.
+
+**Built**
+- `regintel/mcp_server/server.py` (MCP Python SDK v2, `MCPServer`, stdio transport): the agent's four
+  evidence tools (`search_regulations`, `get_customer`, `check_customer_rules`, `classify_complaint`),
+  with server instructions that give the same workflow and citation rules as the agent's prompt.
+- **Design: the client's LLM is the agent.** RegIntel supplies cited evidence only, so the MCP tools
+  make no LLM calls and use no Groq quota; exact facts still come from the validated SQL rules.
+- Same safety as the agent: read-only database, no LLM-written SQL, customer and complaint ids
+  validated before use, search queries masked by the PII guard, complaint text masked, `k` capped at 10.
+- stdio MCP uses stdout for protocol messages, so anything a library prints is redirected to stderr.
+- The server changes to the repository root itself (clients start it from an unknown folder), and
+  loads the index lazily on the first tool call, so the handshake stays fast (~3 s).
+- `eval/mcp_smoke.py`: calls the server in memory like an MCP client (lists tools, calls three). No LLM.
+- 5 tests with fake tools (PII masking, id validation, k cap, clean stdout, descriptions, server builds).
+  88 tests in total.
+
+**Results**
+- Smoke test: 4 tools listed; `check_customer_rules(C-2210)` → CARD-01, 16 working days, Rs 6,500;
+  `search_regulations` → `rbi_cards:00028` (para 19) at #1; `C-1; DROP TABLE x` rejected before any query.
+- Claude Desktop (Windows): server started from the project's venv, handshake and tool list OK; Claude
+  called `check_customer_rules` → `search_regulations` and answered with both citations and the
+  code-computed facts. Screenshots: `docs/mcp_claude_desktop_1_check_customer_rules.png`,
+  `docs/mcp_claude_desktop_2_search_regulations.png`.
+
+**Problems and fixes**
+- Most tutorials still use `from mcp.server.fastmcp import FastMCP`, which no longer exists: SDK v2
+  renamed it to `MCPServer` (`mcp.server.mcpserver`). Pinned `mcp` to 2.x.
+- Folder named `mcp_server`, not `mcp`, so it can't shadow the `mcp` package.
+
+**What I learned**
+- MCP turns an agent's tools into a reusable product: the same tool code now serves my LangGraph
+  agent, the FastAPI service and any MCP client.
+- In a stdio server, a stray `print` corrupts the protocol; it's worth a test.
+- Paths that work from the repo folder break when another program starts your code: make the server
+  find its own root.
+
+**Next (Day 14):** polish, demo and write-up.
