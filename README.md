@@ -7,9 +7,21 @@ documents, citing document, paragraph and page. RegIntel can also check (synthet
 card and complaint records against those rules using tools, and refuses when the documents
 don't support an answer.
 
-**Status:** Day 13 of 14 – cited answers, a LangGraph agent with 4 tools (12/12 scenario tests),
-a complaint classifier, guardrails (PII guard, LLM judge), a FastAPI service in Docker, CI on every
-push, optional Langfuse tracing, and an MCP server for Claude Desktop and other MCP clients
+**Status:** complete (14-day build, Dec 2026). Full write-up: [build log](docs/build_log.md) ·
+[interview notes](docs/interview_notes.md)
+
+### At a glance
+| | |
+|---|---|
+| **Retrieval** | 0.90 MRR on 38 held-out questions (hybrid BM25 + vectors, RRF, routing) |
+| **Answers** | a citation on every sentence; 0 invented sources or numbers; 10/10 out-of-scope questions refused |
+| **Agent** | LangGraph, 4 tools; 12/12 scenario tests incl. hard negatives and a prompt injection |
+| **Rules** | 13 SQL rules from RBI paragraphs; 161/161 planted violations found, 0 false alarms |
+| **Guardrails** | PII guard precision/recall 1.0; LLM judge precision 1.00, recall 0.67 |
+| **Classifier** | complaint issue type, macro-F1 0.65, top-3 accuracy 0.95 |
+| **Engineering** | FastAPI + Docker, CI (88 tests), Langfuse tracing, MCP server for Claude Desktop |
+
+Built on free tiers only: Groq (gpt-oss-120b / 20b), local embeddings, DuckDB.
 
 ## Architecture
 ```mermaid
@@ -326,5 +338,22 @@ Claude Desktop (Settings → Developer → Edit Config):
 |---|---|
 | ![Claude Desktop calling check_customer_rules](docs/mcp_claude_desktop_1_check_customer_rules.png) | ![Claude Desktop calling search_regulations](docs/mcp_claude_desktop_2_search_regulations.png) |
 
+## Design decisions
+- **One chunk = one numbered paragraph**, so the paragraph number is the citation.
+- **The agent gathers evidence; a separate step writes the answer** from that evidence only, after
+  an early agent answered from memory with a real but unrelated citation.
+- **Exact facts come from code** (validated SQL), never from the LLM.
+- **Masking depends on where data came from**: public regulator numbers stay, customer data never leaves.
+- **Measure everything**: every fix was checked on held-out data; before/after results are kept.
+
+More, with trade-offs: [interview notes](docs/interview_notes.md).
+
+## Limitations
+- Small evaluation sets (38 gold questions: one question ≈ 0.03 MRR).
+- The bank is synthetic; working days ignore bank holidays.
+- The LLM judge misses subtle changes of scope (recall 0.67): a second reviewer, not a replacement.
+- The classifier is trained on US CFPB complaints and transfers poorly to the bank's own categories.
+- LLM evaluations run locally, not in CI (the index and LLM cache aren't committed).
+
 ## Docs
-[Design](docs/design.md) · [Data model](docs/data_model.md) · [Rule sources](docs/rule_sources.md) · [Build log](docs/build_log.md)
+[Design](docs/design.md) · [Data model](docs/data_model.md) · [Rule sources](docs/rule_sources.md) · [Build log](docs/build_log.md) · [Interview notes](docs/interview_notes.md)
